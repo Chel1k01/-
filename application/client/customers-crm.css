@@ -1,0 +1,151 @@
+.customers-crm {
+  --customer-table-line: #cdd7df;
+  --customer-table-head: #e7eef5;
+  --customer-table-band: #f4f7fa;
+  --customer-table-link: #173c66;
+}
+
+.customers-crm-toolbar,
+.customers-crm-toolbar form,
+.customers-crm-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 11px;
+}
+
+.customers-crm-toolbar {
+  padding: 13px;
+  border: 1px solid var(--customer-table-line);
+  border-radius: 5px;
+  background: #fff;
+}
+
+.customers-crm-toolbar form { flex: 1 1 26rem; }
+.customers-crm-toolbar form label { flex: 1 1 12rem; }
+.customers-crm-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  color: #33485c;
+  font-size: .9rem;
+  font-weight: 650;
+}
+
+.customers-crm-field :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px 9px;
+  border: 1px solid #bac7d2;
+  border-radius: 4px;
+  background: #fff;
+  color: #182d42;
+  font: inherit;
+  font-weight: 400;
+}
+
+.customers-crm-feedback { margin-block: 12px 8px; color: #425a70; font-size: .9rem; }
+.customers-crm-table-scroll { min-width: 0; overflow-x: auto; border: 1px solid var(--customer-table-line); border-radius: 4px; }
+.customers-crm-table { width: 100%; min-width: 560px; border-spacing: 0; border-collapse: separate; background: #fff; font-size: .92rem; }
+.customers-crm-table :is(th, td) {
+  padding: 8px 11px;
+  border-inline-end: 1px solid var(--customer-table-line);
+  border-block-end: 1px solid var(--customer-table-line);
+  vertical-align: top;
+  text-align: start;
+}
+.customers-crm-table :is(th, td):last-child { border-inline-end: 0; }
+.customers-crm-table tbody tr:last-child :is(th, td) { border-block-end: 0; }
+.customers-crm-table thead th { background: var(--customer-table-head); color: #243d55; font-weight: 700; }
+.customers-crm-table tbody tr:nth-child(even) { background: var(--customer-table-band); }
+.customers-crm-table tbody tr:focus-within, .customers-crm-table tbody tr:hover { background: #edf4fa; }
+.customers-crm-directory-table { min-width: 720px; }
+.customers-crm-directory-table th:nth-child(2) { min-width: 175px; }
+.customers-crm-directory-table td:nth-child(3) { white-space: nowrap; }
+.customers-crm-table .customers-crm-number { text-align: end; font-variant-numeric: tabular-nums; }
+.customers-crm-table a, .customers-crm-name { color: var(--customer-table-link); text-underline-offset: 2px; }
+.customers-crm-name { padding: 2px 0; border: 0; background: transparent; font: inherit; font-weight: 700; text-decoration: underline; text-align: start; cursor: pointer; }
+.customers-crm-car-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.customers-crm-car-list span, .customers-crm-vehicle-count {
+  display: inline-block;
+  margin-inline-start: 4px;
+  padding: 1px 6px;
+  border: 1px solid #b0c6d8;
+  border-radius: 4px;
+  background: #edf4fa;
+  color: var(--customer-table-link);
+  font-size: .8rem;
+  white-space: nowrap;
+}
+.customers-crm-pagination { align-items: center; margin-block: 13px; }
+
+.customers-crm-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(62rem, calc(100% - 24px));
+  max-height: calc(100dvh - 26px);
+  max-width: none;
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #adbdce;
+  border-radius: 9px;
+  background: #fff;
+  color: #182d42;
+  box-shadow: 0 16px 50px #0b22333d;
+}
+.customers-crm-dialog::backdrop { background: #0b22337a; }
+.customers-crm-dialog-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 13px;
+  padding: 13px clamp(14px, 3vw, 24px);
+  border-block-end: 1px solid var(--customer-table-line);
+  background: #edf4fa;
+}
+.customers-crm-dialog-header h2 { margin: 0; color: var(--customer-table-link); font-size: 1.35rem; overflow-wrap: anywhere; }
+.customers-crm-dialog-body { display: grid; gap: 15px; padding: 15px clamp(14px, 3vw, 24px) 22px; }
+.customers-crm-dialog-body > p, .customers-crm-record-section h3, .customers-crm-order-detail h4 { margin: 0; }
+.customers-crm-card-overview { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 13px; }
+.customers-crm-card-overview dl { display: flex; flex-wrap: wrap; gap: 10px 23px; margin: 0; }
+.customers-crm-card-overview dt { font-size: .84rem; color: #425a70; }
+.customers-crm-card-overview dd { margin: 0; color: var(--customer-table-link); font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.customers-crm-profile, .customers-crm-order { border: 1px solid var(--customer-table-line); border-radius: 5px; }
+.customers-crm-profile > summary, .customers-crm-order > summary {
+  padding: 9px 12px;
+  background: var(--customer-table-band);
+  color: #203954;
+  font-weight: 650;
+  cursor: pointer;
+}
+.customers-crm-profile > .customer-panel { padding: 10px 12px; }
+.customers-crm-record-section { display: grid; min-width: 0; gap: 8px; }
+.customers-crm-record-section h3 { color: #203954; font-size: 1.1rem; }
+.customers-crm-record-section .customers-crm-field { justify-self: start; }
+.customers-crm-orders, .customers-crm-order-detail { display: grid; gap: 8px; }
+.customers-crm-order-detail { padding: 9px 12px 13px; }
+.customers-crm-order-items, .customers-crm-order-history { display: grid; margin: 0; padding: 0; list-style: none; }
+.customers-crm-order-items li, .customers-crm-order-history li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 11px;
+  padding: 5px 0;
+  border-block-end: 1px solid var(--customer-table-line);
+}
+.customers-crm-order-history li p { flex: 1 1 100%; margin: 0; }
+.customers-crm-order-items li:last-child, .customers-crm-order-history li:last-child { border-block-end: 0; }
+.customers-crm-sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (max-width: 560px) {
+  .customers-crm-toolbar { align-items: stretch; }
+  .customers-crm-toolbar form { flex-basis: 100%; }
+  .customers-crm-toolbar form label { flex-basis: 100%; }
+  .customers-crm-dialog { width: calc(100% - 14px); }
+}

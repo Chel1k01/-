@@ -1,0 +1,30 @@
+{% extends "catalog/base.html" %}
+{% block title %}{{ part.name }} · {{ part.article }}{% endblock %}
+{% block content %}
+  <p><a href="{% url 'catalog' %}">Каталог запчастей</a></p>
+  <section class="detail">
+    <p class="meta">{{ part.get_category_display }} · {{ part.brand.name }}</p>
+    <h1>{{ part.name }}</h1>
+    <p class="article">Артикул {{ part.article }}</p>
+    {% if part.description %}<p>{{ part.description }}</p>{% endif %}
+    <p>Перед заказом сверьте артикул с каталогом производителя для вашего автомобиля.</p>
+  </section>
+  <h2 class="offers-title">Предложения поставщиков</h2>
+  {% if offers %}
+    <ul class="offers">
+      {% for offer in offers %}
+        <li>
+          <h3>{{ offer.supplier.name }}</h3>
+          <dl>
+            <div><dt>Цена</dt><dd class="price">{{ offer.price }} ₽</dd></div>
+            <div><dt>Наличие</dt><dd>{% if offer.stock %}{{ offer.stock }} шт.{% else %}Нет в наличии{% endif %}</dd></div>
+            <div><dt>Срок</dt><dd>{% if offer.stock %}{% if offer.delivery_days %}{{ offer.delivery_days }} дн.{% else %}Сегодня{% endif %}{% else %}Уточняется{% endif %}</dd></div>
+          </dl>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p>Предложений пока нет.</p>
+  {% endif %}
+  {% if booking_url %}<p class="booking-link"><a class="button" href="{{ booking_url }}">Записаться в автосервис</a></p>{% endif %}
+{% endblock %}

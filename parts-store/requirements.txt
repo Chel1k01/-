@@ -1,0 +1,4 @@
+Django==5.2.19
+psycopg[binary]==3.3.9
+waitress==3.0.2
+whitenoise==6.12.0

@@ -1,0 +1,82 @@
+.post-directory-toolbar {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  padding: 12px;
+  margin-bottom: 14px;
+  border: 1px solid #cbd8e4;
+  border-radius: 7px;
+  background: #f3f7fa;
+}
+.post-directory-toolbar label { display: grid; gap: 5px; color: #244866; font-weight: 650; min-width: 0; }
+.post-directory-toolbar label:first-child { flex: 1 1 225px; }
+.post-directory-toolbar :is(input, select) { width: 100%; min-width: 0; }
+.post-directory .work-order-table { margin-block: 12px 0; }
+.post-directory .work-order-table table { min-width: 610px; }
+.post-directory-record {
+  padding: 5px 7px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #164575;
+  font: inherit;
+  font-weight: 750;
+  text-align: left;
+}
+.post-directory-record:hover { background: #e4eef7; }
+.post-directory-status { display: inline-block; padding: 2px 7px; border-radius: 5px; background: #e6eaee; color: #405261; white-space: nowrap; }
+.post-directory-status[data-active="true"] { background: #e3f1e9; color: #21553b; }
+.post-directory-dialog {
+  box-sizing: border-box;
+  width: min(820px, calc(100vw - 24px));
+  max-height: min(88vh, 850px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  color: #172936;
+  background: #fff;
+  border: 1px solid #acbfd1;
+  border-radius: 10px;
+  box-shadow: 0 14px 45px #172f4f55;
+}
+.post-directory-dialog::backdrop { background: #15283a80; }
+.post-directory-dialog > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px clamp(12px, 3vw, 24px);
+  background: #f6f9fc;
+  border-bottom: 1px solid #d0dbe6;
+}
+.post-directory-dialog h2 { color: #173e66; overflow-wrap: anywhere; }
+.post-directory-dialog > form { display: grid; gap: 13px; padding: 13px clamp(12px, 3vw, 24px) 18px; }
+.post-directory-dialog fieldset { min-width: 0; }
+.post-directory-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 0;
+  border: 0;
+}
+.post-directory-fields > label:not(.consent) { display: grid; gap: 5px; min-width: 0; }
+.post-directory-fields > .consent { grid-column: 1 / -1; }
+.post-directory-fields input:not([type="checkbox"]) { min-width: 0; width: 100%; }
+.post-directory-mechanics, .post-directory-shifts { padding: 10px 12px; border: 1px solid #ccd9e4; border-radius: 6px; }
+.post-directory-mechanics legend, .post-directory-shifts legend { padding-inline: 5px; color: #183d62; font-weight: 700; }
+.post-directory-mechanics p, .post-directory-shifts p { margin: 4px 0 8px; }
+.post-directory-mechanic-options { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.post-directory-dialog .schedule-form { margin-top: 9px; }
+.post-directory-dialog .schedule-form .schedule-day { min-width: 0; }
+.post-directory-dialog > form > .btn { justify-self: start; }
+.post-directory :is(button, input, select):focus-visible { outline: 2px solid #164c94; outline-offset: 2px; }
+@media (max-width: 510px) {
+  .post-directory-toolbar label { flex: 1 1 120px; }
+  .post-directory-toolbar label:first-child { flex-basis: 100%; }
+  .post-directory-fields { grid-template-columns: minmax(0, 1fr); }
+}

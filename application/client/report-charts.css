@@ -1,0 +1,24 @@
+.report-range-actions { display: flex; flex-wrap: wrap; gap: 7px; margin: 5px 0 13px; }
+.report-chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-block: 15px 20px; }
+.report-chart { min-width: 0; border: 1px solid #cfdae5; border-radius: 8px; padding: clamp(10px, 2vw, 16px); background: #fff; }
+.report-chart > header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.report-chart > header h3 { color: #1e3a5f; }
+.report-chart > header label { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: .8rem; color: #46596d; }
+.report-chart > header select { padding: 5px 6px; min-height: 36px; font-size: .84rem; max-width: 100%; }
+.report-chart > header > span { color: #46596d; font-size: .85rem; }
+.report-chart-bars { --chart-ink: #31699b; list-style: none; display: grid; gap: 6px; padding: 0 5px 0 0; max-height: 340px; overflow: auto; }
+.report-chart-bars[data-palette="teal"] { --chart-ink: #347569; }
+.report-chart-bars[data-palette="sand"] { --chart-ink: #9c6b33; }
+.report-chart-bar { display: grid; grid-template-columns: minmax(96px, 1fr) minmax(35px, 1.45fr) 86px; align-items: center; gap: 7px; min-height: 27px; }
+.report-chart-bar strong { font-size: .86rem; text-align: end; white-space: nowrap; color: #173751; font-variant-numeric: tabular-nums; }
+.report-chart-label { overflow-wrap: anywhere; color: #203c57; font-size: .88rem; }
+.report-chart-label small { display: block; color: #526476; line-height: 1.3; }
+.report-chart-track { height: 9px; overflow: hidden; border-radius: 3px; background: #e9eff4; }
+.report-chart-track span { display: block; height: 100%; border-radius: inherit; background: var(--chart-ink); }
+@media (max-width: 940px) { .report-chart-grid { grid-template-columns: minmax(0, 1fr); } }
+@media print {
+  .report-chart-grid { display: block; }
+  .report-chart { margin-block: 12px; break-inside: avoid; }
+  .report-chart-bars { max-height: none; }
+  .report-chart header label { display: none; }
+}

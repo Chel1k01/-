@@ -1,0 +1,63 @@
+:root {
+  color: #17212b;
+  background: #f5f7fa;
+  font: 100%/1.55 system-ui, "Segoe UI", sans-serif;
+  --navy: #17212b;
+  --orange: #e55b36;
+  --teal: #26677a;
+  --muted: #526171;
+  --line: #d5dde6;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
+.container { width: min(100% - 2rem, 74rem); margin-inline: auto; }
+main.container { flex: 1; padding-block: 2rem 3.5rem; }
+a { color: var(--teal); text-underline-offset: .18em; }
+a:hover { text-decoration-thickness: .12em; }
+:focus-visible { outline: .18rem solid var(--teal); outline-offset: .18rem; }
+.site-header { background: var(--navy); }
+.site-header :focus-visible, .hero :focus-visible { outline-color: #fff; }
+.header-inner { min-height: 4.5rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .7rem 1.5rem; padding-block: .7rem; }
+.header-inner nav { display: flex; gap: 1rem; flex-wrap: wrap; }
+.header-inner a { color: #fff; }
+.brand { display: inline-flex; align-items: center; gap: .55rem; font-weight: 760; text-decoration: none; }
+.brand span { display: grid; place-items: center; width: 2rem; height: 2rem; background: var(--orange); color: var(--navy); border-radius: .45rem; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: clamp(1.9rem, 5vw, 3.3rem); line-height: 1.1; letter-spacing: -.035em; margin-bottom: 1rem; }
+h2 { font-size: 1.25rem; line-height: 1.3; }
+h3 { font-size: 1.06rem; }
+.hero { border-radius: 1rem; background: var(--navy); color: #fff; padding: clamp(1.4rem, 5vw, 4rem); }
+.hero p { max-width: 43ch; color: #e6edf3; }
+.search, .filters { display: flex; align-items: end; gap: .8rem; flex-wrap: wrap; }
+.search { margin-top: 1.6rem; max-width: 36rem; }
+.search label { flex: 1 1 15rem; }
+.catalog-link { color: #fff; display: inline-block; margin-top: 1.2rem; }
+.filters { padding: 1rem; background: #fff; border: 1px solid var(--line); border-radius: .7rem; margin-bottom: 1.15rem; }
+.filters label { flex: 1 1 10rem; }
+.filters .query { flex-grow: 2; }
+label { display: grid; gap: .25rem; font-size: .94rem; font-weight: 560; min-width: 0; }
+input, select { width: 100%; min-height: 2.8rem; border: 1px solid #a8b6c5; border-radius: .45rem; color: var(--navy); background: #fff; padding: .5rem .65rem; font: inherit; }
+select { appearance: none; padding-right: 2.2rem; background-image: linear-gradient(45deg, transparent 50%, #526171 50%), linear-gradient(135deg, #526171 50%, transparent 50%); background-position: right 1rem center, right .7rem center; background-size: .3rem .3rem; background-repeat: no-repeat; }
+.button { display: inline-block; min-height: 2.8rem; padding: .58rem 1rem; border: 1px solid transparent; border-radius: .45rem; font: inherit; font-weight: 700; color: #131b22; background: var(--orange); text-decoration: none; cursor: pointer; }
+.button:hover { background: #f17b59; }
+.product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: .85rem; }
+.product, .detail, .offers li { background: #fff; border: 1px solid var(--line); border-radius: .7rem; padding: 1.15rem; }
+.product h2 { margin-top: .4rem; }
+.product p + p, .product h2 + p, .detail p + p { margin-top: .55rem; }
+.meta { color: var(--muted); font-size: .9rem; }
+.price { font-size: 1.15rem; font-weight: 720; }
+.detail { margin-top: .8rem; }
+.detail h1 { margin-top: .25rem; }
+.article { font-weight: 700; }
+.offers-title { margin: 1.4rem 0 .65rem; }
+.offers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); padding: 0; margin: 0; list-style: none; gap: .85rem; }
+.offers dl { margin: .65rem 0 0; }
+.offers dl div { display: flex; align-items: baseline; justify-content: space-between; gap: .7rem; }
+.offers dd { margin: 0; text-align: right; }
+.booking-link, .pagination { margin-top: 1.25rem; }
+.pagination { display: flex; flex-wrap: wrap; gap: 1rem; }
+.site-footer { color: var(--muted); border-top: 1px solid var(--line); padding-block: 1rem; }
+@media (max-width: 34rem) {
+  main.container { padding-block: 1.25rem 2.5rem; }
+  .search .button, .filters .button { width: 100%; }
+}

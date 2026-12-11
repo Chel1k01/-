@@ -1,0 +1,10 @@
+.kia-guide-filters, .kia-guide-tabs { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 14px 0; }
+.kia-guide-filters label { display: grid; gap: 5px; flex: 1 1 226px; max-width: 420px; font-weight: 650; min-width: 0; }
+.kia-guide-filters select { width: 100%; min-width: 0; }
+.kia-guide-context { border-inline-start: 3px solid #1e3a5f; padding: 5px 12px; background: #eef4f9; }
+.kia-guide-context p + p { margin-top: 4px; }
+.kia-guide-tabs { justify-content: space-between; align-items: center; }
+.kia-guide-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.kia-guide-buttons button { min-height: 40px; padding: 6px 10px; border: 1px solid #aebed0; border-radius: 6px; color: #1e3a5f; background: #fff; }
+.kia-guide-buttons button[aria-pressed="true"] { color: #fff; background: #1e3a5f; border-color: #1e3a5f; }
+.kia-guide-reader { width: 100%; height: min(72vh, 900px); min-height: 410px; border: 1px solid #aebed0; border-radius: 6px; background: #edf1f5; }

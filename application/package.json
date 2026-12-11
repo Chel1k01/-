@@ -1,0 +1,38 @@
+{
+  "name": "autocontour",
+  "version": "0.1.1",
+  "private": true,
+  "scripts": {
+    "build": "prisma generate && tsc -p tsconfig.server.json && tsc -p tsconfig.client.json && vite build --configLoader native",
+    "start": "node dist/server/server/main.js",
+    "test:smoke": "node scripts/smoke-site.mjs",
+    "db:deploy": "prisma migrate deploy"
+  },
+  "dependencies": {
+    "@nestjs/common": "11.1.6",
+    "@nestjs/core": "11.1.6",
+    "@nestjs/platform-express": "11.1.6",
+    "@prisma/client": "6.19.0",
+    "compression": "1.8.1",
+    "exceljs": "4.4.0",
+    "express": "5.1.0",
+    "jszip": "3.10.2",
+    "pdfmake": "0.2.20",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "react-router-dom": "7.9.5",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2"
+  },
+  "devDependencies": {
+    "@types/compression": "1.8.1",
+    "@types/express": "5.0.5",
+    "@types/node": "24.10.0",
+    "@types/pdfmake": "0.2.12",
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "prisma": "6.19.0",
+    "typescript": "5.9.3",
+    "vite": "7.2.2"
+  }
+}

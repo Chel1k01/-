@@ -1,0 +1,41 @@
+.crm-questions { width: auto; max-width: 1080px; }
+.crm-questions-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  margin-block: 16px;
+}
+.crm-questions :is(input, select, textarea) {
+  width: 100%;
+  min-height: 40px;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid #a4b0ba;
+  border-radius: 4px;
+  background: #fff;
+  color: var(--crm-ink, #172936);
+  font: inherit;
+}
+.crm-questions label { display: grid; gap: 5px; color: var(--crm-muted, #526476); font-size: .9375rem; }
+.crm-questions-toolbar select { min-width: 170px; }
+.crm-questions-list { display: grid; gap: 11px; margin-block: 12px; }
+.crm-question { min-width: 0; padding: clamp(12px, 2.4vw, 22px); border: 1px solid var(--crm-line, #d6dee6); border-radius: 5px; background: #fff; }
+.crm-question-head { display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: 6px 16px; }
+.crm-question-head h2 { overflow-wrap: anywhere; font-size: 1.15rem; }
+.crm-question-head time { color: var(--crm-muted, #526476); font-size: .9rem; }
+.crm-question-status { border: 1px solid currentColor; border-radius: 4px; padding: 3px 8px; color: #364b63; font-size: .875rem; white-space: nowrap; }
+.crm-question-status[data-status="NEW"] { color: #174e7c; background: #eef6ff; }
+.crm-question-status[data-status="IN_PROGRESS"] { color: #7d4c11; background: #ffefd8; }
+.crm-question-status[data-status="CLOSED"] { color: #245c45; background: #ebf7f1; }
+.crm-question-copy { margin-block: 12px 3px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.crm-question-phone { color: var(--crm-navy, #1e3a5f); font-weight: 650; }
+.crm-question details { margin-top: 11px; border-block-start: 1px solid var(--crm-line, #d6dee6); padding-block-start: 8px; }
+.crm-question summary { width: fit-content; padding-block: 5px; color: var(--crm-navy, #1e3a5f); font-weight: 650; cursor: pointer; }
+.crm-question-form { display: grid; justify-items: start; gap: 10px; margin-block: 7px 0; }
+.crm-question-form label:has(textarea) { width: 100%; }
+.crm-question-form textarea { resize: vertical; }
+.crm-questions-error, .crm-questions-notice { margin-block: 7px; padding: 7px 10px; border-inline-start: 3px solid currentColor; }
+.crm-questions-error { color: #862d20; background: #fff0ed; }
+.crm-questions-notice { color: #245c45; background: #ebf7f1; }
+.crm-questions :is(a, button, select, textarea, summary):focus-visible { outline: 2px solid var(--crm-focus, #164c94); outline-offset: 2px; }

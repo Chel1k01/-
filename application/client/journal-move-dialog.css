@@ -1,0 +1,72 @@
+.journal-move-dialog {
+  box-sizing: border-box;
+  width: min(35rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border: 1px solid #b8c8d8;
+  border-radius: 0.75rem;
+  background: #fff;
+  color: #1b3550;
+  box-shadow: 0 16px 60px #15263d45;
+  overflow: auto;
+}
+
+.journal-move-dialog::backdrop {
+  background: #13294585;
+}
+
+.journal-move-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: start;
+  gap: 0.65rem 1rem;
+}
+
+.journal-move-context {
+  display: grid;
+  gap: 0.35rem;
+  margin: 1rem 0;
+  padding: 0.75rem;
+  border-left: 3px solid #275b87;
+  background: #edf4fa;
+}
+
+.journal-move-context p {
+  margin: 0;
+}
+
+.journal-move-form,
+.journal-move-form fieldset {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.journal-move-form fieldset {
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.journal-move-form label {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.journal-move-form label :is(input, select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.journal-move-schedule {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.75rem;
+}
+
+.journal-move-form > .crm-button {
+  justify-self: start;
+}

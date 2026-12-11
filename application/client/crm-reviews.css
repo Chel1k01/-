@@ -1,0 +1,41 @@
+.crm-reviews .crm-review-tabs, .crm-review-actions, .crm-review-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: start;
+}
+
+.crm-reviews .crm-review-tabs { margin-block: 16px; }
+.crm-reviews .crm-review-tabs button[aria-pressed="true"] { border-color: #355b84; background: #e9f0f7; color: #15385b; }
+.crm-reviews .crm-review-list { display: grid; gap: 8px; margin-block: 13px; padding: 0; list-style: none; }
+.crm-review-list article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 14px;
+  padding: clamp(12px, 2vw, 18px);
+  border: 1px solid var(--crm-line, #d1dbe5);
+  border-radius: 4px;
+  background: #fff;
+}
+.crm-reviews .crm-review-detail h2 { margin: 0; font-size: 1.06rem; }
+.crm-reviews .crm-review-detail p { margin: 6px 0 0; overflow-wrap: anywhere; }
+.crm-reviews .crm-review-detail a { display: inline-flex; margin-top: 9px; text-decoration: underline; text-underline-offset: 3px; }
+.crm-review-date { color: #465a6d; font-size: .875rem; }
+.crm-reviews .crm-review-grade { width: fit-content; padding: 1px 7px; border: 1px solid #d5c6ac; border-radius: 4px; background: #fbf4e7; font-weight: 700; }
+.crm-review-text { white-space: pre-wrap; }
+.crm-review-comments { grid-column: 1 / -1; min-width: 0; padding-top: 10px; border-top: 1px solid var(--crm-line, #d1dbe5); }
+.crm-review-comments summary { color: #18446c; font-weight: 700; cursor: pointer; }
+.crm-review-comments > p { margin: 8px 0; color: #465a6d; }
+.crm-review-comment-list { display: grid; gap: 7px; margin: 10px 0; padding: 0; list-style: none; }
+.crm-review-comment-list li { min-width: 0; padding: 8px 10px; border: 1px solid var(--crm-line, #d1dbe5); border-radius: 4px; background: #f5f8fc; }
+.crm-review-comment-list p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.crm-review-comment-meta { display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; }
+.crm-review-comment-meta time { color: #465a6d; font-size: .875rem; }
+.crm-review-comment-form { display: grid; justify-items: start; gap: 8px; margin-top: 9px; }
+.crm-review-comment-form label { display: grid; width: 100%; gap: 5px; font-weight: 700; }
+.crm-review-comment-form textarea { width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid #acbdce; border-radius: 4px; font: inherit; font-weight: 400; resize: vertical; }
+.crm-reviews .crm-review-error { color: #a32627; }
+.crm-reviews .crm-review-notice { color: #286035; }
+@media (max-width: 620px) {
+  .crm-review-list article { grid-template-columns: minmax(0, 1fr); }
+}

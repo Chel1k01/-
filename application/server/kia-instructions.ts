@@ -1,0 +1,52 @@
+import { BadGatewayException, Controller, ForbiddenException, Get, NotFoundException, Param, Req, Res } from "@nestjs/common";
+import type { Request, Response } from "express";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream } from "node:stream/web";
+import { kiaModels } from "../shared/kia-documents";
+import { currentAccount } from "./auth";
+
+@Controller("instructions")
+export class KiaInstructionsController {
+  @Get(":model/:file")
+  async pdf(@Param("model") modelId: string, @Param("file") file: string, @Req() request: Request, @Res() response: Response) {
+    if ((await currentAccount(request))?.role !== "ADMIN") throw new ForbiddenException("Раздел доступен администратору.");
+    const model = kiaModels.find(item => item.id === modelId);
+    if (!model || (file !== "maintenance.pdf" && file !== "manual.pdf")) throw new NotFoundException("Документ не найден.");
+    const source = new URL(file === "maintenance.pdf" ? model.maintenance : model.manual);
+    source.hash = "";
+    const range = request.get("range");
+    const headers = new Headers({ "Accept": "application/pdf", "Accept-Encoding": "identity" });
+    if (range && /^bytes=\d{0,9}-\d{0,9}$/.test(range) && range !== "bytes=-") headers.set("Range", range);
+    const unavailable = () => new BadGatewayException("PDF временно недоступен. Откройте документ на сайте Kia.");
+    const controller = new AbortController();
+    const stop = () => controller.abort();
+    response.once("close", stop);
+    try {
+      const upstream = await fetch(source, {
+        headers, redirect: "error", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25_000)])
+      }).catch(() => { throw unavailable(); });
+      const length = Number(upstream.headers.get("content-length"));
+      if (!upstream.ok || !upstream.body || !upstream.headers.get("content-type")?.startsWith("application/pdf") ||
+          !length || length > 40 * 1024 * 1024) {
+        await upstream.body?.cancel();
+        throw unavailable();
+      }
+      response.status(upstream.status);
+      response.setHeader("Content-Type", "application/pdf");
+      response.setHeader("Content-Disposition", `inline; filename="kia-${model.id}-${file}"`);
+      response.setHeader("X-Content-Type-Options", "nosniff");
+      response.setHeader("X-Frame-Options", "SAMEORIGIN");
+      response.setHeader("Cache-Control", "private, max-age=600");
+      for (const header of ["content-length", "content-range", "accept-ranges"]) {
+        const value = upstream.headers.get(header);
+        if (value) response.setHeader(header, value);
+      }
+      await pipeline(Readable.fromWeb(upstream.body as ReadableStream<Uint8Array>), response).catch(error => {
+        if (!response.destroyed) throw error;
+      });
+    } finally {
+      response.off("close", stop);
+    }
+  }
+}

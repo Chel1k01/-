@@ -1,0 +1,252 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { stages, type CalendarData, type ReportData, type Viewer } from "../shared/services";
+import { api } from "./api";
+import { rubles as money } from "./money";
+import { ReportCharts } from "./ReportCharts";
+import "./post-calendar.css";
+
+const today = () => new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeZone: "Europe/Moscow" }).format(new Date());
+const dayTitle = new Intl.DateTimeFormat("ru-RU", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+const calendarDragType = "application/x-autocontour-calendar";
+
+function shiftDay(day: string, days: number) {
+  const date = new Date(`${day || today()}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+export function AdminPage({ title, viewer, children }: { title: string; viewer: Viewer | null; children: ReactNode }) {
+  return <section className="page info admin-page"><h1>{title}</h1>
+    {viewer?.role === "ADMIN" ? children : viewer ? <p>Раздел доступен администратору.</p>
+      : <p><Link to="/vhod/">Войдите</Link> как администратор.</p>}
+  </section>;
+}
+
+export function Calendar({ viewer }: { viewer: Viewer | null }) {
+  const allowed = viewer?.role === "ADMIN";
+  const [day, setDay] = useState(today);
+  const [calendar, setCalendar] = useState<CalendarData>();
+  const [mechanic, setMechanic] = useState("");
+  const [dragging, setDragging] = useState<number>();
+  const [revision, setRevision] = useState(0);
+  const [status, setStatus] = useState("");
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    if (!allowed || !day) return;
+    const controller = new AbortController();
+    api<CalendarData>(`calendar?day=${encodeURIComponent(day)}`, { signal: controller.signal }).then(setCalendar)
+      .catch(error => { if (!controller.signal.aborted) setStatus(error.message); });
+    return () => controller.abort();
+  }, [allowed, day, revision]);
+
+  const data = calendar?.day === day ? calendar : undefined;
+  const candidates = data?.entries.filter(entry => entry.stage === "CONFIRMED" || entry.stage === "ASSIGNED") ?? [];
+  const activePosts = data?.posts.filter(post => post.active && post.hours.length > 0) ?? [];
+  const dragged = candidates.find(entry => entry.id === dragging);
+  const mechanicId = data?.mechanics.find(option => String(option.id) === mechanic)?.id ?? data?.mechanics[0]?.id ?? 0;
+  const assignablePosts = activePosts.filter(post => !post.mechanicIds.length || post.mechanicIds.includes(mechanicId));
+  const cells = new Map<string, CalendarData["entries"]>();
+  for (const entry of data?.entries ?? []) {
+    const key = JSON.stringify([entry.postId, entry.time]);
+    const visits = cells.get(key);
+    if (visits) visits.push(entry);
+    else cells.set(key, [entry]);
+  }
+  const capacity = activePosts.reduce((sum, post) => sum + post.hours.length, 0);
+  const occupied = activePosts.reduce((sum, post) =>
+    sum + post.hours.filter(hour => cells.has(JSON.stringify([post.id, hour]))).length, 0);
+
+  function selectDay(value: string) {
+    setDay(value);
+    setStatus("");
+    setDragging(undefined);
+  }
+
+  async function assign(id: number, postId: string) {
+    if (pending) return;
+    if (!mechanicId) { setStatus("Выберите механика."); return; }
+    setPending(true);
+    setStatus("");
+    try {
+      await api(`bookings/${id}/stage`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "assign", mechanicId, postId })
+      });
+      setStatus(`Назначение по заявке №${id} сохранено.`);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Не удалось назначить заявку.");
+    } finally {
+      setRevision(count => count + 1);
+      setPending(false);
+      setDragging(undefined);
+    }
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    void assign(Number(form.get("booking")), String(form.get("postId")));
+  }
+
+  return <AdminPage title="Календарь загрузки" viewer={viewer}>
+    <div className="post-calendar-daybar">
+      {day && <strong>{dayTitle.format(new Date(`${day}T12:00:00Z`))}</strong>}
+      <nav aria-label="Дата в календаре">
+        <button type="button" className="btn btn-ghost" aria-label="Предыдущий день" onClick={() => selectDay(shiftDay(day, -1))}>←</button>
+        <button type="button" className="btn btn-ghost" onClick={() => selectDay(today())}>Сегодня</button>
+        <button type="button" className="btn btn-ghost" aria-label="Следующий день" onClick={() => selectDay(shiftDay(day, 1))}>→</button>
+      </nav>
+    </div>
+    <div className="assignment-form calendar-settings">
+      <label>Дата визита<input type="date" value={day} onChange={event => selectDay(event.target.value)} /></label>
+      {data && <label>Механик для назначения<select value={mechanicId || ""} onChange={event => setMechanic(event.target.value)}>
+        {!data.mechanics.length && <option value="">Нет механиков</option>}
+        {data.mechanics.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select></label>}
+      <button className="btn btn-ghost" onClick={() => setRevision(count => count + 1)} disabled={!day || pending}>Обновить</button>
+    </div>
+    <p className="feedback" role="status">{status}</p>
+    {day && !data && !status && <p>Загрузка календаря…</p>}
+    {data && <>
+      <dl className="post-calendar-totals" aria-label="Загрузка за день">
+        <div><dt>Заявки за день</dt><dd>{data.entries.length}</dd></div>
+        <div><dt>Загрузка постов</dt><dd>{capacity ? Math.round(100 * occupied / capacity) + "%" : "—"}</dd></div>
+        <div><dt>Без механика</dt><dd>{data.entries.filter(entry => !entry.mechanic).length}</dd></div>
+        <div><dt>Ждут запчасти</dt><dd>{data.entries.filter(entry => entry.stage === "WAITING_PARTS").length}</dd></div>
+      </dl>
+      <p className="muted">Время московское. Для назначения перетащите подтверждённую заявку на пост в её час визита или выберите заявку и пост в форме.</p>
+      {candidates.length > 0 && <form className="assignment-form calendar-settings" onSubmit={submit} key={day}>
+        <label>Заявка<select name="booking" required defaultValue=""><option value="" disabled>Выберите заявку</option>
+          {candidates.map(item => <option key={item.id} value={item.id}>№{item.id} · {item.time} · {item.car}</option>)}
+        </select></label>
+        <label>Пост<select name="postId" required defaultValue="" key={mechanicId}><option value="" disabled>{assignablePosts.length ? "Выберите пост" : "Нет доступных постов"}</option>
+          {assignablePosts.map(post => <option key={post.id} value={post.id}>{post.name}</option>)}
+        </select></label>
+        <button className="btn btn-primary" disabled={!mechanicId || !assignablePosts.length || pending}>Сохранить назначение</button>
+      </form>}
+      {!data.hours.length && <p>В этот день сервис закрыт.</p>}
+      {data.hours.length > 0 && <div className="post-calendar-grid" role="region" aria-label="Посты по часам" tabIndex={0}><table>
+        <thead><tr><th scope="col">Пост</th>{data.hours.map(hour => <th scope="col" key={hour}>{hour}</th>)}</tr></thead>
+        <tbody>{[...data.posts, null].map(post => <tr key={post?.id ?? "unassigned"}>
+          <th scope="row">{post?.name ?? "Без поста"}
+            {post?.profile && <small>{post.profile}</small>}
+            {post && !post.active && <small>Отключён</small>}
+            {post?.active && !post.hours.length && <small>Без смены</small>}
+          </th>
+          {data.hours.map(hour => {
+            const entries = cells.get(JSON.stringify([post?.id ?? null, hour])) ?? [];
+            const outsideShift = Boolean(post && !post.hours.includes(hour));
+            const canDrop = !pending && !outsideShift && Boolean(mechanicId && post && assignablePosts.includes(post) && dragged?.time === hour &&
+              post.id !== dragged.postId && entries.length === 0);
+            return <td key={hour} data-drop={canDrop || undefined} data-off-shift={outsideShift || undefined} onDragOver={event => {
+              if (canDrop) { event.preventDefault(); event.dataTransfer.dropEffect = "move"; }
+            }} onDrop={event => {
+              if (canDrop && dragged && post && event.dataTransfer.getData(calendarDragType) === String(dragged.id)) {
+                event.preventDefault();
+                void assign(dragged.id, post.id);
+              }
+            }}>
+              {entries.map(entry => {
+                const draggable = !pending && Boolean(mechanicId && assignablePosts.length) && (entry.stage === "CONFIRMED" || entry.stage === "ASSIGNED");
+                return <article className="post-calendar-visit" key={entry.id} data-stage={entry.stage}
+                  draggable={draggable} onDragStart={event => {
+                    setDragging(entry.id);
+                    event.dataTransfer.effectAllowed = "move";
+                    event.dataTransfer.setData(calendarDragType, String(entry.id));
+                  }} onDragEnd={() => setDragging(undefined)}>
+                  <Link to={`/zhurnal/#booking-${entry.id}`} draggable={false}>№{entry.id} · {entry.car}</Link>
+                  <span>{entry.serviceName}</span>
+                  <span>{stages[entry.stage]}{entry.mechanic && ` · ${entry.mechanic.name}`}</span>
+                </article>;
+              })}
+            </td>;
+          })}
+        </tr>)}</tbody>
+      </table></div>}
+      <h2>Загрузка механиков</h2>
+      <ul className="fulfillment-list">{data.mechanics.map(item => {
+        const visits = data.entries.filter(entry => entry.mechanic?.id === item.id);
+        return <li key={item.id}>{item.name} · {visits.length} ч{visits.length ? ` · ${visits.map(visit => visit.time).join(", ")}` : ""}</li>;
+      })}</ul>
+    </>}
+  </AdminPage>;
+}
+
+function ReportTable({ title, headers, rows }: { title: string; headers: string[]; rows: ReactNode[][] }) {
+  return <section className="report-section"><h2>{title}</h2>
+    <div className="work-order-table"><table><thead><tr>{headers.map(header => <th key={header} scope="col">{header}</th>)}</tr></thead>
+      <tbody>{rows.length ? rows.map((row, index) => <tr key={index}>{row.map((cell, column) => <td key={column}>{cell}</td>)}</tr>)
+        : <tr><td colSpan={headers.length}>Нет данных за период.</td></tr>}</tbody>
+    </table></div>
+  </section>;
+}
+
+export function Reports({ viewer }: { viewer: Viewer | null }) {
+  const [period, setPeriod] = useState(() => ({ from: shiftDay(today(), -44), to: today() }));
+  const [from, setFrom] = useState(period.from);
+  const [to, setTo] = useState(period.to);
+  const [report, setReport] = useState<ReportData>();
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    if (viewer?.role !== "ADMIN") return;
+    const controller = new AbortController();
+    setPending(true);
+    setError("");
+    api<ReportData>(`reports?${new URLSearchParams(period)}`, { signal: controller.signal }).then(setReport)
+      .catch(problem => { if (!controller.signal.aborted) setError(problem.message ?? "Не удалось сформировать отчёт."); })
+      .finally(() => { if (!controller.signal.aborted) setPending(false); });
+    return () => controller.abort();
+  }, [period, viewer?.role]);
+
+  function usePeriod(nextFrom: string, nextTo: string) {
+    setFrom(nextFrom);
+    setTo(nextTo);
+    setPeriod({ from: nextFrom, to: nextTo });
+  }
+
+  function previousMonth() {
+    const last = shiftDay(`${today().slice(0, 7)}-01`, -1);
+    usePeriod(`${last.slice(0, 7)}-01`, last);
+  }
+
+  return <AdminPage title="Отчёты" viewer={viewer}>
+    <form className="assignment-form calendar-settings report-controls" onSubmit={event => { event.preventDefault(); usePeriod(from, to); }}>
+      <label>Начало периода<input type="date" required max={to} value={from} onChange={event => setFrom(event.target.value)} /></label>
+      <label>Конец периода<input type="date" required min={from} value={to} onChange={event => setTo(event.target.value)} /></label>
+      <button className="btn btn-primary" disabled={pending}>Сформировать отчёт</button>
+    </form>
+    <div className="report-range-actions report-controls">
+      <button type="button" className="btn btn-ghost" onClick={previousMonth}>Прошлый месяц</button>
+      <button type="button" className="btn btn-ghost" onClick={() => usePeriod(shiftDay(today(), -44), today())}>Последние 45 дней</button>
+    </div>
+    <p className="feedback" role="status">{error}</p>
+    {report && <div className="report-print">
+      <h2>Отчёт за {report.from} — {report.to}</h2>
+      <div className="estimate-actions report-controls">
+        <a className="btn btn-ghost" href={`/api/reports/xlsx?${new URLSearchParams({ from: report.from, to: report.to })}`}>Скачать XLSX</a>
+        <a className="btn btn-ghost" href={`/api/reports/pdf?${new URLSearchParams({ from: report.from, to: report.to })}`}>Скачать PDF</a>
+        <button className="btn btn-ghost" type="button" onClick={() => window.print()}>Печать</button>
+      </div>
+      <dl className="report-metrics">
+        <div><dt>Заявки</dt><dd>{report.visits}</dd></div>
+        <div><dt>Выручка</dt><dd>{money.format(report.revenue)}</dd></div>
+        <div><dt>Оплаты</dt><dd>{report.payments}</dd></div>
+        <div><dt>Отмены</dt><dd>{report.cancellations.length}</dd></div>
+        <div><dt>Отзывы за период</dt><dd>{report.reviews.count}</dd></div>
+        <div><dt>Средняя оценка</dt><dd>{report.reviews.rating == null ? "—" : report.reviews.rating.toFixed(1).replace(".", ",")}</dd></div>
+      </dl>
+      <p className="muted">Заявки и загрузка учитываются по дате визита. Выручка и отмены — по дате оплаты или отмены, по Москве.</p>
+      <ReportCharts report={report} />
+      <div className="report-grid">
+        <ReportTable title="Заявки по услугам" headers={["Услуга", "Заявки"]} rows={report.byService.map(row => [row.label, row.count])} />
+        <ReportTable title="Заявки по статусам" headers={["Статус", "Заявки"]} rows={report.byStage.map(row => [row.label, row.count])} />
+        <ReportTable title="Загрузка постов" headers={["Пост", "Назначено, ч", "Доступно, ч"]} rows={report.byPost.map(row => [row.label, row.hours, row.capacity])} />
+        <ReportTable title="Загрузка механиков" headers={["Механик", "Назначено, ч"]} rows={report.byMechanic.map(row => [row.label, row.hours])} />
+      </div>
+      <ReportTable title="Отмены" headers={["Заявка", "Дата", "Услуга", "Причина"]} rows={report.cancellations.map(row => [row.id, row.day, row.service, row.reason ?? "Не указана"])} />
+    </div>}
+  </AdminPage>;
+}

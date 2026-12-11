@@ -1,0 +1,212 @@
+.garage-journey {
+  --journey-ink: #002c5f;
+  --journey-muted: #394e61;
+  padding-block: clamp(40px, 7vw, 96px);
+  padding-block-start: clamp(56px, 8vw, 124px);
+  overflow-anchor: none;
+  background: #fff;
+  color: var(--journey-ink);
+}
+
+.garage-journey-inner {
+  display: grid;
+  grid-template-columns: minmax(185px, .68fr) minmax(0, 1.85fr);
+  align-items: start;
+  gap: clamp(16px, 4vw, 70px);
+}
+
+.garage-journey-title { padding-block-start: 18px; }
+.garage-journey-title h2 { max-width: 12ch; scroll-margin-top: 138px; }
+.garage-journey-title p { max-width: 28ch; margin-top: 14px; color: var(--journey-muted); }
+
+.garage-journey-demo {
+  display: grid;
+  grid-template-columns: clamp(146px, 12vw, 166px) minmax(0, 1fr);
+  gap: clamp(8px, 2vw, 30px);
+  min-width: 0;
+}
+
+.garage-journey-rail {
+  --journey-car-width: clamp(30px, 3vw, 44px);
+  --journey-lane-edge: 20px;
+  --journey-button-gap: 13px;
+  --journey-track-x: calc(100% - var(--journey-lane-edge));
+  --journey-car-y: calc(12.5% + var(--journey-step, 0) * 25%);
+  position: relative;
+  display: grid;
+  min-height: 260px;
+}
+.garage-journey-track { position: absolute; inset: 0; pointer-events: none; }
+.garage-journey-track::before, .garage-journey-track-progress {
+  position: absolute;
+  top: 12.5%;
+  left: var(--journey-track-x);
+  width: 2px;
+}
+.garage-journey-track::before {
+  height: 75%;
+  border-left: 2px dashed #a9b9cb;
+  content: "";
+}
+.garage-journey-track-progress {
+  height: calc(var(--journey-car-y) - 12.5%);
+  background: var(--journey-ink);
+  transition: height .36s cubic-bezier(.25,.75,.25,1);
+}
+.garage-journey-cursor {
+  position: absolute;
+  top: var(--journey-car-y);
+  left: var(--journey-track-x);
+  width: var(--journey-car-width);
+  height: auto;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 3px 3px #002c5f45);
+  transition: top .36s cubic-bezier(.25,.75,.25,1);
+}
+.garage-journey-navigation {
+  position: relative;
+  display: grid;
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  align-items: center;
+  margin-right: calc(var(--journey-lane-edge) + var(--journey-car-width) / 2 + var(--journey-button-gap));
+}
+.garage-journey-navigation button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 7px 7px 7px 9px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--journey-ink);
+  font: inherit;
+  line-height: 1.2;
+  text-align: left;
+}
+.garage-journey-navigation button span { overflow-wrap: anywhere; }
+.garage-journey-navigation button:hover { background: #edf3f8; }
+.garage-journey-navigation button[aria-selected="true"] { background: #eaf2f9; border-color: #bbcedf; font-weight: 700; }
+.garage-journey-navigation i {
+  position: relative;
+  flex: 0 0 12px;
+  height: 12px;
+  border: 1.5px solid #6a89a6;
+  border-radius: 50%;
+  background: #fff;
+}
+.garage-journey-navigation i::after {
+  position: absolute;
+  left: calc(100% + 2px);
+  top: 50%;
+  width: 17px;
+  height: 1px;
+  background: #a9b9cb;
+  content: "";
+}
+.garage-journey-navigation [aria-selected="true"] i { background: var(--journey-ink); border-color: var(--journey-ink); }
+.garage-journey-navigation button:focus-visible, .garage-journey-action:focus-visible {
+  outline: 2px solid var(--journey-ink);
+  outline-offset: 3px;
+}
+
+.garage-journey-card {
+  display: grid;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #ccbda8;
+  border-radius: 8px;
+  background: linear-gradient(rgb(255 248 238 / 56%), rgb(255 248 238 / 56%)), #e0c6a1 url("/images/parts-cardboard.webp") center / 500px auto;
+}
+.garage-journey-card-content {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-width: 0;
+  visibility: hidden;
+}
+.garage-journey-card-content[data-current="true"] {
+  visibility: visible;
+  animation: garage-journey-reveal .26s ease-out both;
+}
+.garage-journey-card figure {
+  position: relative;
+  height: clamp(160px, 20vw, 290px);
+  margin: 0;
+  background: #edeef0;
+}
+.garage-journey-card picture,
+.garage-journey-card figure img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.garage-journey-card figure img {
+  object-fit: cover;
+  object-position: center 53%;
+}
+.garage-journey-card figcaption {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  padding: 3px 6px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 91%);
+  font-size: .8rem;
+}
+.garage-journey-copy { min-height: 230px; padding: clamp(16px, 3vw, 31px); }
+.garage-journey-copy h3 {
+  margin: 5px 0 10px;
+  font: 600 clamp(1.65rem, 3vw, 2.8rem)/1.08 var(--garage-heading, "Oswald", Arial, sans-serif);
+}
+.garage-journey-copy p { max-width: 60ch; color: #293d4e; }
+.garage-journey-copy .garage-journey-duration { color: var(--journey-ink); font-size: .9375rem; font-weight: 700; }
+.garage-journey-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 15px;
+  padding: 8px 13px;
+  border: 1px solid var(--journey-ink);
+  border-radius: 5px;
+  background: var(--journey-ink);
+  color: #fff;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+.garage-journey-action:hover { background: #1b466f; }
+
+@keyframes garage-journey-reveal {
+  from { opacity: .84; }
+  to { opacity: 1; }
+}
+
+.garage-journey-scroll-space { display: none; }
+@media (min-width: 940px) and (min-height: 740px) and (prefers-reduced-motion: no-preference) {
+  .garage-journey-scroll-space { display: block; height: 420px; }
+  .garage-journey-inner { position: sticky; top: 124px; }
+}
+
+@media (max-width: 820px) {
+  .garage-journey-inner { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .garage-journey-title { padding: 0; }
+  .garage-journey-title h2, .garage-journey-title p { max-width: none; }
+}
+@media (max-width: 510px) {
+  .garage-journey-demo { grid-template-columns: 89px minmax(0, 1fr); gap: 7px; }
+  .garage-journey-rail { --journey-lane-edge: 12px; --journey-car-width: 23px; --journey-button-gap: 10px; }
+  .garage-journey-navigation button { flex-direction: column; justify-content: center; gap: 4px; padding: 3px; font-size: .8rem; }
+  .garage-journey-navigation i { flex: none; width: 11px; height: 11px; }
+  .garage-journey-navigation i::after { display: none; }
+  .garage-journey-card figure { height: clamp(133px, 40vw, 180px); }
+  .garage-journey-copy { min-height: 0; padding: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .garage-journey-card-content[data-current="true"] { animation: none; }
+  .garage-journey-track-progress, .garage-journey-cursor { transition: none; }
+}
+

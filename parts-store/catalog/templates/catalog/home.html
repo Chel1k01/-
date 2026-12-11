@@ -1,0 +1,15 @@
+{% extends "catalog/base.html" %}
+{% block title %}Поиск автозапчастей{% endblock %}
+{% block content %}
+  <section class="hero">
+    <h1>Найдите нужную запчасть</h1>
+    <p>Введите артикул или название детали и сравните цены, наличие и сроки поставки.</p>
+    <form action="{% url 'catalog' %}" method="get" class="search">
+      <label>Артикул или название
+        <input name="q" type="search" maxlength="100" pattern=".*\S.*" required>
+      </label>
+      <button class="button">Найти</button>
+    </form>
+    <a class="catalog-link" href="{% url 'catalog' %}">Открыть весь каталог</a>
+  </section>
+{% endblock %}

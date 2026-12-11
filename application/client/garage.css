@@ -1,0 +1,215 @@
+@font-face {
+  font-family: "Oswald";
+  src: url("/fonts/oswald-cyrillic.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 500 700;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "Oswald";
+  src: url("/fonts/oswald-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 500 700;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+.workplace-top, .workplace, .workplace-footer {
+  --garage-dark: #20211f;
+  --garage-paper: #efede4;
+  --garage-white: #f5f2e9;
+  --garage-ink: #292822;
+  --garage-accent: #ebb578;
+  --garage-rule: #c8c3b5;
+  --garage-edge: clamp(18px, 5vw, 82px);
+  --garage-body: "Trebuchet MS", Arial, sans-serif;
+  --garage-heading: "Oswald", "Franklin Gothic Medium", "Arial Narrow", Arial, sans-serif;
+  font-family: var(--garage-body);
+}
+
+.workplace-footer { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 22px; }
+.workplace-footer nav { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.workplace { --crm-shell: #e8e5db; --crm-line: #cac7bc; background: #efede4; }
+.workplace :is(.journal-panel, .journal-detail, .journal-filters, .journal-board-controls, .info, .slots) { background: #f8f6ef; border-radius: 2px; box-shadow: none; }
+.workplace .journal-board { background: #e4e6df; }
+.workplace .journal-board .journal-lane, .workplace .journal-board .journal-lane > header { background: #eeeee7; }
+.workplace .journal-board .journal-lane { border-radius: 2px; }
+.workplace .journal-board .journal-lane[data-drop-target] { background: #f5ebd6; }
+.workplace .journal-board .journal-lane[data-drop-active] { background: #f1dfbf; }
+.workplace .journal-card-item { border-radius: 2px; background: #fcfaf2; box-shadow: none; }
+.workplace .journal-card-item:has(.journal-card[data-selected]) { border-color: #3d6886; box-shadow: none; }
+.workplace .journal-card-item > .journal-card { border-radius: 0; }
+.workplace .journal-card-item > .journal-card:hover { background: #f1efe6; }
+.workplace .journal-card-action { border-radius: 0; background: #f0eee4; }
+.workplace .journal-card-action:not(:disabled):hover { background: #e5e0d1; }
+
+
+.public-content--garage {
+  --customer-header-offset: 75px;
+  --garage-paper: #fff;
+  --garage-ink: #002c5f;
+  --garage-muted: #405469;
+  --garage-rule: #d3dee6;
+  --garage-edge: clamp(18px, 5vw, 82px);
+  --garage-heading: "Oswald", "Trebuchet MS", Arial, sans-serif;
+  background: var(--garage-paper);
+  color: #233649;
+}
+#root:has(> .customer-header) { background: #fff; }
+.public-content--garage > .page { border-color: var(--garage-rule); background: #fff; }
+.public-content--garage .page :is(h1, h2) { color: var(--garage-ink); font-family: var(--garage-heading); font-weight: 600; letter-spacing: 0; }
+.public-content--garage .page .btn-primary { background: var(--garage-ink); color: #fff; }
+.public-content--garage .page :is(input, select, textarea) { border-color: var(--garage-rule); background: #fff; }
+.public-content--garage .t:has(input:checked) { border-color: var(--garage-ink); background: #e9f1f8; color: var(--garage-ink); }
+
+.garage-home { background: var(--garage-paper); color: var(--garage-ink); }
+.garage-shell { width: min(100% - 2 * var(--garage-edge), 1440px); margin-inline: auto; }
+.garage-home h2 { font: 600 clamp(2.1rem, 4vw, 4rem)/1.07 var(--garage-heading); letter-spacing: -.018em; }
+.garage-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  margin-block-start: calc(-1 * var(--customer-header-offset));
+  padding-block-start: var(--customer-header-offset);
+  border-bottom: 1px solid var(--garage-rule);
+}
+.garage-hero-inner {
+  display: grid;
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(24px, 5vw, 104px);
+  min-height: clamp(430px, 47vw, 680px);
+  padding-block: clamp(30px, 5vw, 76px);
+}
+.garage-hero-inner::after {
+  grid-area: 1 / 2;
+  justify-self: stretch;
+  max-block-size: 495px;
+  aspect-ratio: 1.18;
+  margin: clamp(9px, 1.4vw, 22px) clamp(9px, 1.4vw, 22px) calc(1.5rem + 18px);
+  content: "";
+}
+.garage-hero-copy { position: relative; z-index: 1; min-width: 0; animation: garage-hero-in .58s cubic-bezier(.2,.7,.25,1) both; }
+.garage-location { margin-bottom: 14px; color: var(--garage-muted); font-weight: 600; }
+.garage-hero h1 {
+  font: 600 clamp(3.1rem, 6.7vw, 7.6rem)/1.02 var(--garage-heading);
+  letter-spacing: -.035em;
+}
+.garage-lead { max-width: 35ch; margin-top: 20px; color: var(--garage-muted); font-size: clamp(1.05rem, 1.65vw, 1.25rem); }
+.garage-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; margin-top: 22px; }
+.garage-button, .garage-link { display: inline-flex; align-items: center; min-height: 46px; }
+.garage-button {
+  justify-content: center;
+  padding: 10px 18px;
+  border: 1px solid var(--garage-ink);
+  border-radius: 6px;
+  background: var(--garage-ink);
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background .2s, color .2s;
+}
+.garage-button:hover { background: #174675; color: #fff; }
+.garage-link { font-weight: 700; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.garage-home :is(a, button):focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+.garage-hero-art {
+  position: absolute;
+  z-index: 0;
+  inset: 0 0 0 auto;
+  width: 55%;
+  min-width: 0;
+  margin: 0;
+  background: #eff1f2;
+  animation: garage-hero-photo-in .66s ease-out both;
+}
+.garage-hero-art::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #fff 0%, rgb(255 255 255 / 88%) 9%, rgb(255 255 255 / 38%) 22%, transparent 40%);
+  content: "";
+  pointer-events: none;
+}
+.garage-hero-art picture, .garage-hero-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.garage-hero-art img {
+  object-fit: cover;
+  object-position: 88% 50%;
+}
+.garage-hero-art figcaption {
+  position: absolute;
+  z-index: 1;
+  inset: auto 15px 14px auto;
+  padding: 3px 7px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 90%);
+  color: var(--garage-ink);
+  font-size: .85rem;
+}
+
+.garage-slot {
+  width: min(100%, 288px);
+  min-height: 68px;
+  margin-top: 22px;
+  padding: 7px 12px;
+  border: 1px solid var(--garage-rule);
+  border-radius: 9px;
+  background: #f3f7fb;
+}
+.garage-slot > span { display: block; font-size: .9rem; color: var(--garage-muted); }
+.garage-slot a { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 34px; color: var(--garage-ink); font-size: 1.1rem; text-decoration: none; }
+.garage-slot a:hover { color: #245783; }
+.garage-slot time b { margin-inline-start: 4px; font-variant-numeric: tabular-nums; }
+.garage-slot small, .garage-slot > strong { font-size: .9rem; }
+.garage-slot-loading { display: grid; align-items: center; min-height: 34px; }
+.garage-skeleton { display: block; width: 126px; height: 12px; background: #dde6ed; }
+.garage-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.garage-booking-package { padding: 14px 16px; border: 1px solid var(--garage-rule); border-radius: 6px; background: #f5f8fb; }
+.garage-booking-package ul { margin: 9px 0; padding-inline-start: 1.2em; }
+.garage-booking-package a { display: inline-block; margin-top: 7px; color: var(--garage-ink); }
+.public-content--garage .public-information { max-width: 900px; }
+.public-information > section { margin-top: 20px; padding-top: 15px; border-top: 1px solid var(--garage-rule); }
+.public-information p { max-width: 68ch; }
+.public-information p + p { margin-top: 10px; }
+.public-information a { text-underline-offset: 3px; }
+
+@keyframes garage-hero-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes garage-hero-photo-in { from { opacity: 0; } to { opacity: 1; } }
+
+@media (max-width: 880px) {
+  .public-content--garage { --customer-header-offset: 65px; }
+}
+
+@media (max-width: 740px) {
+  .garage-hero-inner { grid-template-columns: minmax(0, 1fr); min-height: 0; padding-block: 34px 25px; }
+  .garage-hero-inner::after { display: none; }
+  .garage-hero h1 { font-size: clamp(2.8rem, 10vw, 5rem); }
+  .garage-location { margin-bottom: 10px; }
+  .garage-lead { margin-top: 12px; }
+  .garage-actions { margin-top: 15px; }
+  .garage-hero-art { position: relative; inset: auto; width: 100%; height: clamp(230px, 60vw, 360px); }
+  .garage-hero-art::after { background: linear-gradient(180deg, #fff, rgb(255 255 255 / 56%) 11%, transparent 34%); }
+  .garage-hero::before {
+    position: absolute;
+    inset: 0 0 auto;
+    height: calc(var(--customer-header-offset) + 48px);
+    background: linear-gradient(180deg, rgb(255 255 255 / 25%), #fff) no-repeat,
+      url("/images/sorento-workshop-mobile.webp") 65% 44% / cover no-repeat;
+    content: "";
+    pointer-events: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .garage-hero-copy, .garage-hero-art { animation: none; }
+  .garage-button { transition: none; }
+}
+

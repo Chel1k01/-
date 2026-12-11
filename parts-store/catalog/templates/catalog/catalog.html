@@ -1,0 +1,49 @@
+{% extends "catalog/base.html" %}
+{% block title %}Каталог{% endblock %}
+{% block content %}
+  <h1>Каталог запчастей</h1>
+  <form action="{% url 'catalog' %}" method="get" class="filters">
+    <label class="query">Артикул или название<input name="q" type="search" maxlength="100" value="{{ query }}"></label>
+    <label>Категория<select name="category">
+      <option value="">Все категории</option>
+      {% for value, label in categories %}
+        <option value="{{ value }}"{% if category == value %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select></label>
+    <label>Бренд<select name="brand">
+      <option value="">Все бренды</option>
+      {% for item in brands %}
+        <option value="{{ item.id }}"{% if brand == item.id|stringformat:"s" %} selected{% endif %}>{{ item.name }}</option>
+      {% endfor %}
+    </select></label>
+    <label>Сортировка<select name="sort">
+      <option value="">По умолчанию</option>
+      <option value="price"{% if sort == "price" %} selected{% endif %}>Сначала дешевле</option>
+      <option value="delivery"{% if sort == "delivery" %} selected{% endif %}>Сначала быстрее</option>
+    </select></label>
+    <button class="button">Показать</button>
+  </form>
+  <div class="product-grid">
+    {% for part in page %}
+      <article class="product">
+        <p class="meta">{{ part.get_category_display }}</p>
+        <h2><a href="{% url 'part-detail' part.id %}">{{ part.name }}</a></h2>
+        <p class="meta">{{ part.brand.name }} · {{ part.article }}</p>
+        {% if part.from_price is not None %}
+          <p class="price">от {{ part.from_price }} ₽</p>
+        {% else %}
+          <p class="meta">Нет в наличии</p>
+        {% endif %}
+      </article>
+    {% empty %}
+      <p class="empty">Запчасти не найдены. Проверьте артикул или измените фильтры.</p>
+    {% endfor %}
+  </div>
+  {% if page.has_other_pages %}
+    <nav class="pagination" aria-label="Страницы каталога">
+      {% if page.has_previous %}<a href="{% querystring page=page.previous_page_number %}">Предыдущая</a>{% endif %}
+      <span>Страница {{ page.number }} из {{ page.paginator.num_pages }}</span>
+      {% if page.has_next %}<a href="{% querystring page=page.next_page_number %}">Следующая</a>{% endif %}
+    </nav>
+  {% endif %}
+{% endblock %}

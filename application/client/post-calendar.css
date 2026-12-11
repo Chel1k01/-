@@ -1,0 +1,59 @@
+.post-calendar-daybar,
+.post-calendar-daybar nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.post-calendar-daybar { justify-content: space-between; margin-block: 4px 14px; }
+.post-calendar-daybar strong { color: #244866; font-size: 1.1rem; }
+.post-calendar-daybar .btn { min-height: 40px; }
+.calendar-settings .btn-primary { background: #002c5f; color: #fff; }
+.calendar-settings .btn-primary:hover:not(:disabled) { background: #174675; }
+.post-calendar-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr));
+  gap: 9px;
+  margin-block: 20px 13px;
+}
+.post-calendar-totals div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 3px;
+  padding: 10px 13px;
+  border: 1px solid #cbdae7;
+  border-radius: 7px;
+  background: #f4f8fc;
+}
+.post-calendar-totals dt { color: #40566d; font-size: .88rem; }
+.post-calendar-totals dd { margin: 0; color: #002c5f; font-size: 1.55rem; font-weight: 700; line-height: 1.15; }
+.post-calendar-grid { margin-block: 14px 21px; overflow: auto; border: 1px solid #cbdae7; border-radius: 8px; }
+.post-calendar-grid table { width: 100%; border-collapse: separate; border-spacing: 0; }
+.post-calendar-grid :is(th, td) { border-inline-end: 1px solid #dfebf2; border-block-end: 1px solid #dfebf2; text-align: start; }
+.post-calendar-grid tr > :last-child { border-inline-end: 0; }
+.post-calendar-grid tbody > :last-child > * { border-block-end: 0; }
+.post-calendar-grid th { padding: 8px 10px; background: #f1f6fa; color: #264968; font-size: .89rem; }
+.post-calendar-grid th:first-child { position: sticky; left: 0; z-index: 1; min-width: 110px; max-width: 170px; overflow-wrap: anywhere; }
+.post-calendar-grid th small { display: block; color: #4d6072; font-weight: 400; }
+.post-calendar-grid td { min-width: 73px; height: 82px; padding: 5px; vertical-align: top; background: #fff; }
+.post-calendar-grid td[data-off-shift="true"] { background: #f0f2f4; }
+.post-calendar-grid td[data-drop="true"] { outline: 2px dashed #5384ad; outline-offset: -3px; background: #e9f4ff; }
+.post-calendar-visit {
+  display: grid;
+  gap: 2px;
+  min-width: clamp(95px, 8.2vw, 126px);
+  padding: 6px 7px;
+  border-inline-start: 3px solid #577e9e;
+  border-radius: 4px;
+  background: #eaf2fa;
+  color: #254560;
+  font-size: .81rem;
+  overflow-wrap: anywhere;
+}
+.post-calendar-visit + .post-calendar-visit { margin-top: 5px; }
+.post-calendar-visit[draggable="true"] { cursor: grab; }
+.post-calendar-visit a { color: inherit; font-weight: 750; text-decoration: none; }
+.post-calendar-visit a:hover { text-decoration: underline; }
+.post-calendar-visit[data-stage="WAITING_PARTS"] { border-color: #b69038; background: #faf1d7; color: #5c4419; }
+.post-calendar-visit[data-stage="IN_WORK"] { border-color: #a16840; background: #faecdf; color: #563a25; }
+.post-calendar-visit:is([data-stage="READY"], [data-stage="PAID"], [data-stage="CLOSED"]) { border-color: #579279; background: #e6f3ec; color: #235444; }

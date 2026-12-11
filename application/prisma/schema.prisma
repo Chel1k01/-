@@ -1,0 +1,683 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Booking {
+  id          Int       @id @default(autoincrement())
+  owner       String
+  accountId   Int?
+  account     Account?  @relation(fields: [accountId], references: [id])
+  customerId  Int?
+  customerCard Customer? @relation(fields: [customerId], references: [id])
+  vehicleId   Int?
+  vehicle     Vehicle? @relation(fields: [vehicleId], references: [id])
+  channel     BookingChannel @default(ONLINE)
+  createdById Int?
+  createdBy   Account? @relation("BookingCreator", fields: [createdById], references: [id])
+  mechanicId  Int?
+  mechanic    Account?  @relation("AssignedMechanic", fields: [mechanicId], references: [id])
+  post        String?
+  servicePost ServicePost? @relation(fields: [post], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  stage       BookingStage @default(NEW)
+  diagnosis   String?
+  photos      DiagnosticPhoto[]
+  estimates   Estimate[]
+  partOrders  PartOrder[]
+  payment     Payment?
+  messages    ChatMessage[]
+  notifications Notification[]
+  service     String
+  catalogService PriceItem @relation(fields: [service], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  requestedServices BookingRequestedService[]
+  review      BookingReview?
+  customer    String
+  phone       String
+  car         String
+  comment     String
+  day         String
+  time        String
+  reserved    String?   @unique
+  scheduleVersion Int   @default(0)
+  reschedules BookingReschedule[]
+  cancelledAt DateTime?
+  cancelReason String?
+  createdAt   DateTime  @default(now())
+
+  @@index([owner, id])
+  @@index([day])
+  @@index([accountId, id])
+  @@index([mechanicId, id])
+  @@index([customerId])
+  @@index([vehicleId, day])
+}
+
+model BookingRequestedService {
+  bookingId       Int
+  booking         Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  serviceId       String
+  service         PriceItem @relation(fields: [serviceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  position        Int
+  name            String
+  workPrice       Decimal @db.Decimal(12, 2)
+  partsPrice      Decimal @db.Decimal(12, 2)
+  durationMinutes Int?
+
+  @@id([bookingId, serviceId])
+  @@unique([bookingId, position])
+  @@index([serviceId])
+}
+
+model BookingReview {
+  bookingId Int @id
+  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  rating    Int
+  text      String
+  createdAt DateTime @default(now())
+}
+
+model BookingReschedule {
+  id        Int      @id @default(autoincrement())
+  bookingId Int
+  booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  actorId   Int?
+  actor     Account? @relation(fields: [actorId], references: [id])
+  fromDay   String
+  fromTime  String
+  toDay     String
+  toTime    String
+  reason    String
+  createdAt DateTime @default(now())
+
+  @@index([bookingId, id])
+}
+
+enum BookingChannel {
+  ONLINE
+  PHONE
+  MESSENGER
+  IN_PERSON
+}
+
+model Customer {
+  id        Int       @id @default(autoincrement())
+  accountId Int?      @unique
+  account   Account?  @relation(fields: [accountId], references: [id])
+  name      String
+  phone     String?
+  vehicles  Vehicle[]
+  bookings  Booking[]
+
+  @@index([phone])
+}
+
+model Vehicle {
+  id         Int       @id @default(autoincrement())
+  customerId Int
+  customer   Customer  @relation(fields: [customerId], references: [id])
+  make       String
+  model      String
+  plate      String?
+  vin        String?
+  year       Int?
+  mileage    Int?
+  bookings   Booking[]
+
+  @@unique([customerId, vin])
+  @@unique([customerId, plate])
+}
+
+enum BookingStage {
+  NEW
+  CONFIRMED
+  ASSIGNED
+  DIAGNOSIS
+  APPROVAL
+  ESTIMATE_REJECTED
+  WAITING_PARTS
+  IN_WORK
+  READY
+  PAID
+  CLOSED
+}
+
+enum EstimateItemKind {
+  WORK
+  PART
+}
+
+enum ServiceCategory {
+  MAINTENANCE
+  DIAGNOSTICS
+  REPAIR
+  TIRES
+  WASH
+  BODY
+  OTHER
+}
+
+model PriceItem {
+  id          String           @id
+  kind        EstimateItemKind
+  name        String
+  slug        String?          @unique
+  description String           @default("")
+  price       Decimal          @db.Decimal(12, 2)
+  active      Boolean          @default(true)
+  position    Int              @default(autoincrement())
+  category    ServiceCategory  @default(OTHER)
+  publicPartsPrice Decimal     @default(0) @db.Decimal(12, 2)
+  durationMinutes Int?
+  demoPrice   Boolean          @default(false)
+  bookings    Booking[]
+  requestedBy BookingRequestedService[]
+  serviceReviews ServiceReview[]
+  shopPart    ShopPart?
+}
+
+model DiagnosticPhoto {
+  id        Int     @id @default(autoincrement())
+  bookingId Int
+  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  mime      String
+  content   Bytes
+
+  @@index([bookingId])
+}
+
+model Estimate {
+  id         Int            @id @default(autoincrement())
+  bookingId  Int
+  booking    Booking        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  authorId   Int
+  author     Account        @relation("EstimateAuthor", fields: [authorId], references: [id])
+  additional Boolean
+  createdAt  DateTime       @default(now())
+  resolvedAt DateTime?
+  items      EstimateItem[]
+
+  @@index([bookingId, id])
+}
+
+model EstimateItem {
+  id          Int              @id @default(autoincrement())
+  estimateId  Int
+  estimate    Estimate         @relation(fields: [estimateId], references: [id], onDelete: Cascade)
+  kind        EstimateItemKind
+  title       String
+  unitPrice   Decimal          @db.Decimal(12, 2)
+  quantity    Int
+  approved    Boolean?
+  decidedAt   DateTime?
+  decidedById Int?
+  decidedBy   Account?         @relation("EstimateDecider", fields: [decidedById], references: [id])
+  partOrderId Int?
+  partOrder   PartOrder?       @relation(fields: [partOrderId], references: [id])
+
+  @@index([estimateId, id])
+  @@index([partOrderId])
+}
+
+enum PartOrderStage {
+  CREATED
+  SENT
+  RECEIVED
+}
+
+model Supplier {
+  id      Int         @id @default(autoincrement())
+  name    String      @unique
+  contact String?
+  active  Boolean     @default(true)
+  contractNumber String? @db.VarChar(120)
+  contractStart  DateTime? @db.Date
+  contractEnd    DateTime? @db.Date
+  address        String? @db.VarChar(300)
+  director       String? @db.VarChar(150)
+  taxId          String? @db.VarChar(12)
+  orders  PartOrder[]
+  shopOffers ShopOffer[]
+}
+
+model ServicePost {
+  id           String             @id
+  name         String             @unique
+  active       Boolean            @default(true)
+  profile      String             @default("")
+  bookings     Booking[]
+  availability PostAvailability[]
+  operatingWeeks PostOperatingWeek[]
+  mechanicLinks ServicePostMechanic[]
+}
+
+model PostAvailability {
+  postId        String
+  effectiveFrom String
+  active        Boolean
+  post          ServicePost @relation(fields: [postId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([postId, effectiveFrom])
+}
+
+model PostOperatingWeek {
+  postId        String
+  effectiveFrom String
+  week          Json?
+  post          ServicePost @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@id([postId, effectiveFrom])
+}
+
+model ServicePostMechanic {
+  postId     String
+  mechanicId Int
+  post       ServicePost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  mechanic   Account     @relation(fields: [mechanicId], references: [id], onDelete: Cascade)
+
+  @@id([postId, mechanicId])
+  @@index([mechanicId])
+}
+
+model WorkSchedule {
+  effectiveFrom String @id
+  week          Json
+}
+
+model PartOrder {
+  id         Int            @id @default(autoincrement())
+  bookingId  Int
+  booking    Booking        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  supplierId Int
+  supplier   Supplier       @relation(fields: [supplierId], references: [id])
+  stage      PartOrderStage @default(CREATED)
+  createdAt  DateTime       @default(now())
+  sentAt     DateTime?
+  receivedAt DateTime?
+  items      EstimateItem[]
+
+  @@index([bookingId, id])
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+}
+
+model Payment {
+  bookingId Int           @id
+  booking   Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  amount    Decimal       @db.Decimal(12, 2)
+  method    PaymentMethod
+  paidAt    DateTime      @default(now())
+}
+
+enum Role {
+  CLIENT
+  RECEPTIONIST
+  MECHANIC
+  ADMIN
+}
+
+enum AuditAction {
+  LOGIN
+  LOGIN_REJECTED
+  REGISTER
+  ROLE_SWITCH
+  BOOKING_CREATED
+  BOOKING_CONFIRMED
+  BOOKING_ASSIGNED
+  DIAGNOSIS_STARTED
+  BOOKING_RESCHEDULED
+  BOOKING_CANCELLED
+  ESTIMATE_SENT
+  ESTIMATE_DECIDED
+  WORK_ORDER_CREATED
+  WORK_ORDER_UPDATED
+  PART_ORDER_CREATED
+  PART_ORDER_SENT
+  PART_ORDER_RECEIVED
+  WORK_FINISHED
+  PAYMENT_RECORDED
+  BOOKING_CLOSED
+  CUSTOMER_IMPORT
+}
+
+model AuditEvent {
+  id          Int         @id @default(autoincrement())
+  createdAt   DateTime    @default(now())
+  action      AuditAction
+  actorId     Int?
+  actor       Account?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  actorName   String?
+  actorRole   Role?
+  bookingId   Int?
+  referenceId Int?
+  details     Json?
+
+  @@index([createdAt])
+  @@index([action, id])
+  @@index([bookingId, id])
+}
+
+model Account {
+  id          Int       @id @default(autoincrement())
+  email       String    @unique
+  name        String
+  password    String
+  role        Role      @default(CLIENT)
+  roles       Role[]
+  active      Boolean   @default(true)
+  adminTotp   String?
+  failed      Int       @default(0)
+  lockedUntil DateTime?
+  consentAt   DateTime?
+  lastOtpStep BigInt?
+  passportSeries String?   @db.VarChar(4)
+  passportNumber String?   @db.VarChar(6)
+  contractNumber String?   @db.VarChar(120)
+  contractStart  DateTime? @db.Date
+  contractEnd    DateTime? @db.Date
+  bookings    Booking[]
+  createdBookings Booking[] @relation("BookingCreator")
+  customer    Customer?
+  assignments Booking[] @relation("AssignedMechanic")
+  servicePostLinks ServicePostMechanic[]
+  estimates   Estimate[] @relation("EstimateAuthor")
+  decisions   EstimateItem[] @relation("EstimateDecider")
+  sessions    Session[]
+  messages    ChatMessage[]
+  notifications Notification[]
+  reschedules BookingReschedule[]
+  auditEvents AuditEvent[]
+  serviceReviews ServiceReview[]
+  shopOrders ShopOrder[]
+  serviceReviewComments ServiceReviewComment[]
+}
+
+enum NotificationKind {
+  STATUS
+  ASSIGNMENT
+  UNASSIGNED
+  CHAT
+  REMINDER_DAY
+  REMINDER_HOURS
+  RESCHEDULED
+}
+
+model ChatMessage {
+  id            Int            @id @default(autoincrement())
+  bookingId     Int
+  booking       Booking        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  senderId      Int
+  sender        Account        @relation(fields: [senderId], references: [id])
+  senderRole    Role
+  text          String
+  createdAt     DateTime       @default(now())
+  photos        ChatPhoto[]
+  notifications Notification[]
+
+  @@index([bookingId, id])
+}
+
+model ChatPhoto {
+  id        Int         @id @default(autoincrement())
+  messageId Int
+  message   ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  mime      String
+  content   Bytes
+
+  @@index([messageId])
+}
+
+model Notification {
+  id            Int              @id @default(autoincrement())
+  recipientId   Int
+  recipient     Account          @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  bookingId     Int
+  booking       Booking          @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  kind          NotificationKind
+  stage         BookingStage?
+  messageId     Int?
+  message       ChatMessage?     @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  dedupeKey     String?
+  visitDay      String?
+  visitTime     String?
+  createdAt     DateTime         @default(now())
+  readAt        DateTime?
+
+  @@unique([recipientId, dedupeKey])
+  @@index([recipientId, readAt, id])
+  @@index([bookingId])
+  @@index([messageId])
+}
+
+model Session {
+  token     String   @id
+  accountId Int
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  activeRole Role
+
+  @@index([accountId])
+}
+
+enum ServiceReviewStatus {
+  PENDING
+  PUBLISHED
+  HIDDEN
+}
+
+model ServiceReview {
+  id          Int                 @id @default(autoincrement())
+  authorId    Int
+  author      Account             @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  authorName  String
+  serviceId   String
+  service     PriceItem           @relation(fields: [serviceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  serviceName String
+  rating      Int
+  text        String
+  photoMime   String?
+  photo       Bytes?
+  sampleKey   String?             @unique
+  samplePhoto String?
+  status      ServiceReviewStatus @default(PENDING)
+  createdAt   DateTime            @default(now())
+  comments    ServiceReviewComment[]
+
+  @@index([status, id])
+  @@index([authorId])
+  @@index([serviceId])
+}
+
+model ServiceReviewComment {
+  id         Int           @id @default(autoincrement())
+  reviewId   Int
+  review     ServiceReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  authorId   Int?
+  author     Account?      @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  authorName String
+  text       String
+  createdAt  DateTime      @default(now())
+
+  @@index([reviewId, id])
+  @@index([authorId])
+}
+
+enum CustomerQuestionStatus {
+  NEW
+  IN_PROGRESS
+  CLOSED
+}
+
+model CustomerQuestion {
+  id         Int                    @id @default(autoincrement())
+  requestKey String?                @unique
+  name       String
+  phone      String
+  question   String
+  status     CustomerQuestionStatus @default(NEW)
+  note       String                 @default("")
+  version    Int                    @default(0)
+  createdAt  DateTime               @default(now())
+
+  @@index([status, id])
+}
+
+enum ShopStatus {
+  NEW
+  CHECKING
+  CONFIRMED
+  READY
+  COMPLETED
+  CANCELLED
+}
+
+enum ShopMethod {
+  PICKUP
+  DELIVERY
+}
+
+model ShopBrand {
+  id     Int        @id @default(autoincrement())
+  name   String     @unique
+  active Boolean    @default(true)
+  original Boolean  @default(false)
+  parts  ShopPart[]
+}
+
+model ShopPart {
+  id          Int         @id @default(autoincrement())
+  article     String
+  name        String
+  category    String
+  description String      @default("")
+  active      Boolean     @default(true)
+  demo        Boolean     @default(false)
+  photoSet    String?
+  analogOnly  Boolean     @default(false)
+  brandId     Int
+  brand       ShopBrand   @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  estimatePriceId String? @unique
+  estimatePrice PriceItem? @relation(fields: [estimatePriceId], references: [id], onDelete: SetNull)
+  fits        ShopFit[]
+  offers      ShopOffer[]
+  analogLinks ShopAnalog[] @relation("ShopAnalogSources")
+  analogFor   ShopAnalog[] @relation("ShopAnalogTargets")
+
+  @@unique([brandId, article])
+  @@index([active, category])
+}
+
+model ShopAnalog {
+  sourceId Int
+  analogId Int
+  source   ShopPart @relation("ShopAnalogSources", fields: [sourceId], references: [id], onDelete: Cascade)
+  analog   ShopPart @relation("ShopAnalogTargets", fields: [analogId], references: [id], onDelete: Cascade)
+
+  @@id([sourceId, analogId])
+  @@index([analogId])
+}
+
+model ShopFit {
+  id       Int      @id @default(autoincrement())
+  partId   Int
+  part     ShopPart @relation(fields: [partId], references: [id], onDelete: Cascade)
+  make     String
+  model    String
+  fromYear Int?
+  toYear   Int?
+  note     String   @default("")
+
+  @@index([partId])
+}
+
+model ShopOffer {
+  id           Int             @id @default(autoincrement())
+  partId       Int
+  part         ShopPart        @relation(fields: [partId], references: [id], onDelete: Restrict)
+  supplierId   Int
+  supplier     Supplier        @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  price        Decimal         @db.Decimal(12, 2)
+  compareAtPrice Decimal?       @db.Decimal(12, 2)
+  stock        Int
+  deliveryDays Int
+  active       Boolean         @default(true)
+  items        ShopOrderItem[]
+
+  @@unique([partId, supplierId])
+  @@index([supplierId])
+}
+
+model ShopPickup {
+  id      Int         @id @default(autoincrement())
+  name    String      @unique
+  address String
+  active  Boolean     @default(true)
+  orders  ShopOrder[]
+}
+
+model ShopOrder {
+  id           Int             @id @default(autoincrement())
+  key          String          @unique @db.Uuid
+  accountId    Int?
+  account      Account?        @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  owner        String?
+  status       ShopStatus      @default(NEW)
+  revision     Int             @default(1)
+  method       ShopMethod
+  name         String
+  phone        String
+  pickupId     Int?
+  pickupPoint  ShopPickup?     @relation(fields: [pickupId], references: [id], onDelete: Restrict)
+  pickup       String?
+  address      String?
+  vehicleMake  String?
+  vehicleModel String?
+  vehicleYear  Int?
+  vehicleVin   String?
+  note         String          @default("")
+  managerNote  String          @default("")
+  total        Decimal         @db.Decimal(12, 2)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  items        ShopOrderItem[]
+  history      ShopOrderEvent[]
+
+  @@index([accountId, id])
+  @@index([owner, id])
+  @@index([status, id])
+}
+
+model ShopOrderItem {
+  id            Int       @id @default(autoincrement())
+  orderId       Int
+  order         ShopOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  offerId       Int
+  offer         ShopOffer @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  name          String
+  article       String
+  brand         String
+  supplier      String
+  unitPrice     Decimal   @db.Decimal(12, 2)
+  quantity      Int
+  deliveryDays  Int
+  compatibility String
+
+  @@unique([orderId, offerId])
+}
+
+model ShopOrderEvent {
+  id       Int        @id @default(autoincrement())
+  orderId  Int
+  order    ShopOrder  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status   ShopStatus
+  at       DateTime   @default(now())
+  note     String     @default("")
+
+  @@index([orderId, id])
+}

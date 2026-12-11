@@ -1,0 +1,43 @@
+services:
+  app:
+    environment:
+      PARTS_STORE_URL: ${PARTS_STORE_URL:-http://localhost:8795/}
+      PARTS_STORE_CATALOG_URL: ${PARTS_STORE_CATALOG_URL:-http://localhost:8795/catalog/}
+  parts-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: autocontour_parts
+      POSTGRES_USER: parts
+      POSTGRES_PASSWORD: ${PARTS_POSTGRES_PASSWORD:?Set PARTS_POSTGRES_PASSWORD}
+    volumes:
+      - parts-database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U parts -d autocontour_parts"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  parts:
+    build: ./parts-store
+    environment:
+      PARTS_DB_HOST: parts-db
+      PARTS_DB_PASSWORD: ${PARTS_POSTGRES_PASSWORD:?Set PARTS_POSTGRES_PASSWORD}
+      PARTS_SECRET_KEY: ${PARTS_SECRET_KEY:?Set PARTS_SECRET_KEY}
+      PARTS_ALLOWED_HOSTS: ${PARTS_ALLOWED_HOSTS:-localhost,127.0.0.1}
+      PARTS_BIND_HOST: 0.0.0.0
+      PARTS_PORT: "8080"
+      PARTS_DEMO_CATALOG: ${PARTS_DEMO_CATALOG:-false}
+      CRM_SERVICE_URL: ${CRM_SERVICE_URL:-http://127.0.0.1:8794/}
+    depends_on:
+      parts-db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8795:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/health/', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+volumes:
+  parts-database:

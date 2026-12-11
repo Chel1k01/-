@@ -1,0 +1,108 @@
+.review-page {
+  --review-ink: #0b2d53;
+  --review-border: #b7c7d6;
+  max-width: 760px;
+  padding-block: clamp(32px, 6vw, 72px);
+  color: var(--review-ink);
+  scroll-margin-top: 90px;
+}
+
+.review-page-head {
+  padding: clamp(24px, 4vw, 42px);
+  border: 1px solid #d5c1a8;
+  border-radius: 12px 12px 0 0;
+  background: #f5ecdf linear-gradient(#ffffff48, #ffffff48);
+  background-image: linear-gradient(#ffffff54, #ffffff54), url("/images/parts-cardboard.webp");
+}
+
+.review-page-head :is(h1, h2) {
+  margin: 0 0 8px;
+  color: inherit;
+  font: 600 clamp(2rem, 5vw, 3.5rem)/1.08 var(--garage-heading, "Oswald", Arial, sans-serif);
+}
+
+.review-page-head p, .review-page-body p { margin: 0; }
+.review-page-body {
+  padding: clamp(24px, 4vw, 42px);
+  border: 1px solid var(--review-border);
+  border-top: 0;
+  border-radius: 0 0 12px 12px;
+  background: #fff;
+}
+
+.review-page-body p + button, .review-actions { margin-top: 18px; }
+.review-page-body .review-error { margin-bottom: 16px; color: #962e2b; }
+.review-page-body a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.review-actions { display: flex; align-items: baseline; flex-wrap: wrap; gap: 12px 20px; }
+
+.review-fields, .review-rating { min-width: 0; margin: 0; padding: 0; border: 0; }
+.review-fields { display: grid; gap: 10px; }
+.review-fields > label, .review-rating legend { font-weight: 700; }
+.review-optional { color: #465f75; font-weight: 400; }
+.review-rating { margin-block: 10px; }
+.review-rating-options { display: flex; gap: clamp(3px, 1.6vw, 10px); margin-top: 9px; }
+.review-rating-options label { position: relative; margin: 0; }
+.review-rating-options label span {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--review-border);
+  border-radius: 6px;
+  color: var(--review-ink);
+  font-weight: 700;
+}
+
+.review-rating-options input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.review-rating-options label:has(input:hover) span { border-color: var(--review-ink); background: #eef4fa; }
+.review-rating-options label[data-filled="true"] span { border-color: var(--review-ink); background: var(--review-ink); color: #fff; }
+.review-rating-options input:focus-visible + span, .review-page :is(a, button, input:not([type="radio"]), select, textarea):focus-visible {
+  outline: 2px solid var(--review-ink);
+  outline-offset: 3px;
+}
+
+.review-fields :is(select, textarea, input:not([type="radio"])) {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 9px 10px;
+  border: 1px solid var(--review-border);
+  border-radius: 6px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.review-fields textarea { resize: vertical; }
+.review-fields input[type="file"] { border-style: dashed; }
+.review-fields input::file-selector-button { margin-inline-end: 10px; font: inherit; }
+.review-fields .review-button { justify-self: start; margin-top: 8px; }
+.review-button {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--review-ink);
+  border-radius: 6px;
+  background: var(--review-ink);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.review-sign-in { display: grid; justify-items: start; gap: 12px; }
+.review-page-body a.review-button { display: inline-flex; align-items: center; color: #fff; text-decoration: none; }
+.review-button:hover { background: #1b466f; }
+.review-button:disabled { opacity: .7; cursor: default; }
+
+@media (max-width: 370px) {
+  .review-page-head, .review-page-body { padding-inline: 16px; }
+}
