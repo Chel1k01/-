@@ -112,13 +112,16 @@ function JournalLaneDialog({ stage, filters, search, mechanic, onClose }: {
 
 export function JournalBoard({ entries, search, selectedId, role, filters, laneTotals, busy, onRequestMove }: JournalBoardProps) {
   const board = useRef<HTMLDivElement>(null);
-  const pointer = useRef<{ id: number; entry: JournalRow }>(null);
+  const pointer = useRef<{ id: number; entry: JournalRow; x: number; y: number }>(null);
+  const touchScrollFrame = useRef(0);
   const [allColumns, setAllColumns] = useState(false);
   const [lastColumn, setLastColumn] = useState<JournalStage>();
   const [dragged, setDragged] = useState<JournalRow>();
   const [hoverColumn, setHoverColumn] = useState<JournalStage>();
   const [expandedStage, setExpandedStage] = useState<JournalStage>();
   const targets = new Set(dragged ? journalTransitions(dragged, role).map(item => item.stage) : []);
+
+  useEffect(() => () => cancelAnimationFrame(touchScrollFrame.current), []);
 
   const lanes = new Map<JournalStage, JournalRow[]>();
   const destinations = new Set<JournalStage>();
@@ -136,6 +139,8 @@ export function JournalBoard({ entries, search, selectedId, role, filters, laneT
 
   function clearDrag() {
     pointer.current = null;
+    cancelAnimationFrame(touchScrollFrame.current);
+    touchScrollFrame.current = 0;
     setDragged(undefined);
     setHoverColumn(undefined);
   }
@@ -149,30 +154,43 @@ export function JournalBoard({ entries, search, selectedId, role, filters, laneT
     onRequestMove(dragged, transition);
   }
 
-  function scrollAtEdge(x: number) {
+  function scrollAtEdge(x: number, step = 19) {
     const container = board.current;
-    if (!container) return;
+    if (!container) return false;
     const { left, right } = container.getBoundingClientRect();
-    const shift = x - left < 42 ? -19 : right - x < 42 ? 19 : 0;
-    if (x >= left && x <= right && shift) container.scrollLeft += shift;
+    if (x < left || x > right) return false;
+    const shift = x - left < 42 ? -step : right - x < 42 ? step : 0;
+    if (!shift) return false;
+    const previous = container.scrollLeft;
+    container.scrollLeft += shift;
+    return container.scrollLeft !== previous;
   }
 
-  function pointerTarget(event: PointerEvent<HTMLButtonElement>) {
-    const lane = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>(".journal-lane");
-    return lane && board.current?.contains(lane) ? lane.dataset.stage : undefined;
+  function touchTransition(entry: JournalRow, x: number, y: number) {
+    const lane = document.elementFromPoint(x, y)?.closest<HTMLElement>(".journal-lane");
+    if (lane && board.current?.contains(lane)) return journalTransitions(entry, role).find(item => item.stage === lane.dataset.stage);
+  }
+
+  function scrollTouchDrag() {
+    touchScrollFrame.current = 0;
+    const current = pointer.current;
+    if (!current || !scrollAtEdge(current.x, 9)) return;
+    setHoverColumn(touchTransition(current.entry, current.x, current.y)?.stage);
+    touchScrollFrame.current = requestAnimationFrame(scrollTouchDrag);
   }
 
   function touchMove(event: PointerEvent<HTMLButtonElement>, release: boolean) {
     const current = pointer.current;
     if (!current || current.id !== event.pointerId) return;
-    const stage = pointerTarget(event);
-    const target = journalTransitions(current.entry, role).find(item => item.stage === stage);
+    const target = touchTransition(current.entry, event.clientX, event.clientY);
     if (release) {
       clearDrag();
       if (target && !busy) onRequestMove(current.entry, target);
     } else {
+      current.x = event.clientX;
+      current.y = event.clientY;
       setHoverColumn(target?.stage);
-      scrollAtEdge(event.clientX);
+      if (!touchScrollFrame.current) touchScrollFrame.current = requestAnimationFrame(scrollTouchDrag);
     }
   }
 
@@ -180,7 +198,8 @@ export function JournalBoard({ entries, search, selectedId, role, filters, laneT
     const scroll = board.current;
     const lane = scroll?.querySelector<HTMLElement>(`[data-stage="${stage}"]`);
     if (!scroll || !lane) return;
-    scroll.scrollTo({ left: scroll.scrollLeft + lane.getBoundingClientRect().left - scroll.getBoundingClientRect().left - 12 });
+    const gap = Number.parseFloat(getComputedStyle(scroll).getPropertyValue("--kanban-jump-gap")) || 12;
+    scroll.scrollTo({ left: scroll.scrollLeft + lane.getBoundingClientRect().left - scroll.getBoundingClientRect().left - gap });
     setLastColumn(stage);
   }
 
@@ -248,7 +267,7 @@ export function JournalBoard({ entries, search, selectedId, role, filters, laneT
                       if (event.pointerType === "mouse" || busy || !event.isPrimary) return;
                       event.preventDefault();
                       event.currentTarget.setPointerCapture(event.pointerId);
-                      pointer.current = { id: event.pointerId, entry };
+                      pointer.current = { id: event.pointerId, entry, x: event.clientX, y: event.clientY };
                       setDragged(entry);
                     }}
                     onPointerMove={event => touchMove(event, false)} onPointerUp={event => touchMove(event, true)}

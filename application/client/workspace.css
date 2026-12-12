@@ -34,6 +34,7 @@
   padding: 8px 24px;
   background: var(--crm-navy);
 }
+.workplace-nav-toggle { display: none; }
 .workplace-role { color: #e0e8f3; font-size: .875rem; border-left: 1px solid #6f839d; padding-left: 20px; }
 .workplace-role .role-menu > summary {
   padding: 7px 10px;
@@ -222,16 +223,6 @@ body:has(.journal-booking-modal[open]) { overflow: hidden; }
   .workplace { grid-template-columns: 176px minmax(0, 1fr); }
 }
 @media (max-width: 680px) {
-  .workplace { display: block; }
-  .workplace-top { padding: 10px 16px; flex-wrap: wrap; gap: 8px 12px; }
-  .workplace-role { border: 0; padding: 0; }
-  .workplace-top .right { width: 100%; margin: 0; flex-wrap: wrap; }
-  .workplace-side { padding: 6px 14px; border-right: 0; border-bottom: 1px solid var(--crm-line); }
-  .workplace-side nav { gap: 5px; }
-  .workplace-nav-group + .workplace-nav-group { padding-top: 3px; }
-  .workplace-nav-group h2 { padding: 6px 8px 3px; }
-  .workplace-nav-group ul { display: flex; flex-wrap: wrap; gap: 3px; }
-  .workplace-side a { padding: 8px; }
   .public-top .right { flex-wrap: wrap; width: 100%; gap: 10px 14px; }
   .public-top .public-nav { display: none; }
   .public-top .public-menu { display: block; margin: 0; }
@@ -239,6 +230,86 @@ body:has(.journal-booking-modal[open]) { overflow: hidden; }
   .public-top .public-menu nav { position: absolute; z-index: 4; left: 16px; right: 16px; top: 100%; width: auto; display: grid; gap: 0; border: 1px solid #50616a; background: #15252f; }
   .public-menu nav a { padding: 9px 14px; }
 }
+
+@media (max-width: 760px), (max-width: 960px) and (max-height: 500px) and (pointer: coarse) {
+  .workplace { display: block; }
+  .workplace-top {
+    position: relative;
+    z-index: 4;
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    grid-template-areas: "menu brand notices" "role role logout";
+    gap: 4px 10px;
+    padding: 8px max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left));
+  }
+  .workplace-nav-toggle {
+    grid-area: menu;
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    border: 1px solid #8095ae;
+    border-radius: 7px;
+    background: rgb(255 255 255 / 9%);
+    color: #fff;
+  }
+  .workplace-nav-toggle[aria-expanded="true"] { background: rgb(255 255 255 / 18%); }
+  .workplace-top .logo {
+    grid-area: brand;
+    width: fit-content;
+    font-size: clamp(1.05rem, 5vw, 1.27rem);
+    white-space: normal;
+    line-height: 1.12;
+  }
+  .workplace-role { grid-area: role; min-width: 0; border: 0; padding: 0; }
+  .workplace-role .role-menu { width: fit-content; }
+  .workplace-role .role-menu > summary { display: flex; align-items: center; min-height: 44px; }
+  .workplace-top .right { display: contents; }
+  .workplace-top .auth-logout { grid-area: logout; justify-self: end; min-height: 44px; padding-inline: 5px; }
+  .workplace-top .notifications-menu { grid-area: notices; justify-self: end; }
+  .workplace-top .notifications-menu--icon > summary { width: 44px; height: 44px; }
+  .workplace-top :is(.notifications-menu, .role-menu) { position: static; }
+  .workplace-top :is(.notifications-panel, .role-panel) {
+    inset: calc(100% + 3px) 8px auto auto;
+    width: min(360px, calc(100% - 16px));
+    max-height: min(450px, calc(100dvh - 112px));
+    overflow: auto;
+    overflow-wrap: anywhere;
+    overscroll-behavior: contain;
+  }
+  .workplace-top .notifications-controls { flex-wrap: wrap; }
+  .workplace-top :is(.workplace-nav-toggle, .auth-logout):focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+  .workplace-side {
+    display: none;
+    max-height: min(62dvh, 480px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 8px 12px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--crm-line);
+  }
+  .workplace-side[data-open="true"] { display: block; }
+  .workplace-side nav { gap: 8px; }
+  .workplace-nav-group h2 { padding: 6px 10px 4px; }
+  .workplace-nav-group ul { grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr)); gap: 4px; }
+  .workplace-side a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 6px 10px;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (min-width: 540px) and (max-width: 760px), (min-width: 540px) and (max-width: 960px) and (max-height: 500px) and (pointer: coarse) {
+  .workplace-top {
+    grid-template-columns: 44px minmax(0, 1fr) auto 44px auto;
+    grid-template-areas: "menu brand role notices logout";
+  }
+  .workplace-top :is(.notifications-panel, .role-panel) { max-height: min(450px, calc(100dvh - 80px)); }
+}
+
 @media print {
   .workplace { display: block; background: #fff; }
   .workplace-side { display: none; }

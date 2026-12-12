@@ -22,6 +22,7 @@ import { JournalBoard, journalTransitions, type StageTransition } from "./Journa
 import { JournalBookingDialog } from "./JournalBookingDialog";
 import { JournalMoveDialog } from "./JournalMoveDialog";
 import "./kanban.css";
+import "./crm-mobile-dialogs.css";
 import { GarageHome } from "./GarageHome";
 import { BookingConditions, PrivacyInformation } from "./ServiceInformation";
 import { CustomerFooter, CustomerHeader } from "./CustomerShell";
@@ -601,8 +602,8 @@ const workplaceSections: readonly {
   ] }
 ];
 
-function WorkplaceNavigation({ viewer }: { viewer: Viewer }) {
-  return <aside className="workplace-side">
+function WorkplaceNavigation({ viewer, open, onNavigate }: { viewer: Viewer; open: boolean; onNavigate: () => void }) {
+  return <aside className="workplace-side" id="workplace-navigation" data-open={open}>
     <nav aria-label="Разделы CRM">
       {workplaceSections.map(section => {
         const links = section.links.filter(link => link.roles.includes(viewer.role));
@@ -611,7 +612,7 @@ function WorkplaceNavigation({ viewer }: { viewer: Viewer }) {
         return <div className="workplace-nav-group" role="group" aria-labelledby={labelId} key={section.id}>
           <h2 id={labelId}>{section.title}</h2>
           <ul>
-            {links.map(({ path, title }) => <li key={path}><NavLink to={path}>{title}</NavLink></li>)}
+            {links.map(({ path, title }) => <li key={path}><NavLink to={path} onClick={onNavigate}>{title}</NavLink></li>)}
           </ul>
         </div>;
       })}
@@ -625,10 +626,23 @@ function App() {
   const previousPath = useRef(pathname);
   const [query] = useSearchParams();
   const navigate = useNavigate();
+  const workplaceMenu = useRef<HTMLButtonElement>(null);
+  const [workplaceMenuOpen, setWorkplaceMenuOpen] = useState(false);
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [authStatus, setAuthStatus] = useState("");
   const [catalog, setCatalog] = useState<PublicCatalog>({});
   const workplace = viewer && viewer.role !== "CLIENT" && workplacePaths.includes(`/${pathname.split("/")[1]}`) ? viewer : null;
+  useEffect(() => { setWorkplaceMenuOpen(false); }, [pathname, workplace?.role]);
+  useEffect(() => {
+    if (!workplaceMenuOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      setWorkplaceMenuOpen(false);
+      workplaceMenu.current?.focus();
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [workplaceMenuOpen]);
   useEffect(() => {
     const controller = new AbortController();
     api<{ account: Viewer | null }>("account", { signal: controller.signal }).then(result => setViewer(result.account))
@@ -672,7 +686,21 @@ function App() {
     navigate(next.role === "CLIENT" ? "/kabinet/" : "/zhurnal/");
   }
   return <>
-    {workplace ? <header className="top workplace-top">
+    {workplace ? <header className="top workplace-top" onClickCapture={event => {
+      if (!workplaceMenu.current?.getClientRects().length || !(event.target instanceof Element)) return;
+      const summary = event.target.closest("summary");
+      if (!summary && !event.target.closest(".workplace-nav-toggle")) return;
+      for (const panel of event.currentTarget.querySelectorAll<HTMLDetailsElement>("details[open]")) {
+        if (panel !== summary?.parentElement) panel.open = false;
+      }
+      if (summary) setWorkplaceMenuOpen(false);
+    }}>
+      <button className="workplace-nav-toggle" type="button" ref={workplaceMenu} aria-label="Разделы CRM"
+        aria-controls="workplace-navigation" aria-expanded={workplaceMenuOpen} onClick={() => setWorkplaceMenuOpen(open => !open)}>
+        <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+          <path d={workplaceMenuOpen ? "M6 6l12 12M18 6 6 18" : "M4 6h16M4 12h16M4 18h16"} />
+        </svg>
+      </button>
       <Link className="logo" to="/">АвтоКонтур CRM</Link>
       <div className="workplace-role">
         {workplace.roles.includes("ADMIN") ?
@@ -685,7 +713,7 @@ function App() {
       </div>
     </header> : <CustomerHeader viewer={viewer} onLogout={() => void logout()} />}
     <main className={workplace ? "workplace" : undefined}>
-      {workplace && <WorkplaceNavigation viewer={workplace} />}
+      {workplace && <WorkplaceNavigation viewer={workplace} open={workplaceMenuOpen} onNavigate={() => setWorkplaceMenuOpen(false)} />}
       <div className={workplace ? "workplace-content" : "public-content public-content--garage"}>
       {authStatus && <p className="info feedback" role="status">{authStatus}</p>}
       <Routes>
