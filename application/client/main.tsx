@@ -254,7 +254,8 @@ function SignIn({ setViewer }: { setViewer: (viewer: Viewer) => void }) {
   const [register, setRegister] = useState(false);
   const [pending, setPending] = useState(false);
   const [status, setStatus] = useState("");
-  const [requiresCode, setRequiresCode] = useState(false);
+  const [challengedEmail, setChallengedEmail] = useState<string>();
+  const emailField = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
   const [query] = useSearchParams();
   const next = query.get("next");
@@ -264,6 +265,7 @@ function SignIn({ setViewer }: { setViewer: (viewer: Viewer) => void }) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const submittedEmail = String(form.get("email") ?? "").trim().toLowerCase();
     setPending(true);
     setStatus("");
     try {
@@ -274,7 +276,8 @@ function SignIn({ setViewer }: { setViewer: (viewer: Viewer) => void }) {
       setViewer(viewer);
       navigate(viewer.role === "CLIENT" ? clientDestination : "/zhurnal/");
     } catch (error) {
-      if (error instanceof ApiError && error.status === 412) setRequiresCode(true);
+      if (emailField.current?.value.trim().toLowerCase() !== submittedEmail) return;
+      if (!register && error instanceof ApiError && error.status === 412) setChallengedEmail(submittedEmail);
       setStatus(error instanceof Error ? error.message : "Не удалось войти.");
     } finally {
       setPending(false);
@@ -284,14 +287,20 @@ function SignIn({ setViewer }: { setViewer: (viewer: Viewer) => void }) {
   return <section className="page booking-page slots"><h1>{register ? "Регистрация клиента" : "Вход"}</h1>
     <form key={String(register)} onSubmit={submit}>
       {register && <label>Имя<input name="name" autoComplete="name" maxLength={70} required /></label>}
-      <label>Электронная почта<input name="email" type="email" autoComplete="username" maxLength={254} required /></label>
+      <label>Электронная почта<input ref={emailField} name="email" type="email" autoComplete="username" maxLength={254} required
+        onChange={event => {
+          if (challengedEmail && event.currentTarget.value.trim().toLowerCase() !== challengedEmail) {
+            setChallengedEmail(undefined);
+            setStatus("");
+          }
+        }} /></label>
       <label>Пароль<input name="password" type="password" autoComplete={register ? "new-password" : "current-password"} minLength={register ? 8 : undefined} maxLength={128} required /></label>
-      {!register && requiresCode && <label>Код из приложения-аутентификатора<input name="otp" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required autoFocus /></label>}
+      {!register && challengedEmail && <label>Код из приложения-аутентификатора<input name="otp" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required autoFocus /></label>}
       {register && <label className="consent"><input type="checkbox" name="consent" required /><span>Согласен на обработку персональных данных. <Link to="/politika-konfidencialnosti/">Как используются данные</Link></span></label>}
       <button className="btn btn-primary" disabled={pending}>{register ? "Создать учётную запись" : "Войти"}</button>
       <p role="status" className="feedback">{status}</p>
     </form>
-    <button className="btn btn-ghost auth-toggle" disabled={pending} onClick={() => { setRegister(!register); setRequiresCode(false); setStatus(""); }}>
+    <button className="btn btn-ghost auth-toggle" disabled={pending} onClick={() => { setRegister(!register); setChallengedEmail(undefined); setStatus(""); }}>
       {register ? "У меня есть учётная запись" : "Зарегистрироваться"}
     </button>
   </section>;
