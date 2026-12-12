@@ -171,7 +171,8 @@ const social = [
 
 function SocialLinks({ messengerOnly = false }: { messengerOnly?: boolean }) {
   return <div className="customer-social" aria-label={messengerOnly ? "Мессенджеры" : "Социальные сети"}>
-    {social.slice(messengerOnly ? 1 : 0).map(({ label, symbol, icon }) => <button key={label} type="button" aria-label={label} title={label}
+    {social.slice(messengerOnly ? 1 : 0).map(({ label, symbol, icon }) => <button key={label} type="button"
+      aria-label={messengerOnly || icon ? label : `${symbol} — ${label}`} title={label}
       onClick={() => window.alert(`Ссылка на ${label} скоро появится.`)}>
       {messengerOnly ? label : icon ? <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true"><path d={icon} /></svg> : symbol}
     </button>)}
