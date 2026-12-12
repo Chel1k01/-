@@ -248,7 +248,7 @@ export function RoleSwitcher({ viewer, onSwitch }: { viewer: Viewer; onSwitch: (
       </select></label>
       {elevation && <>
         <label>Пароль<input name="password" type="password" autoComplete="current-password" maxLength={128} required /></label>
-        <label>Одноразовый код<input name="otp" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required /></label>
+        {viewer.adminTotpRequired !== false && <label>Одноразовый код<input name="otp" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required /></label>}
       </>}
       <button className="btn btn-primary" disabled={pending || selected === viewer.role}>Переключить роль</button>
       {status && <p className="feedback" role="status">{status}</p>}

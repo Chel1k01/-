@@ -211,6 +211,7 @@ export interface Viewer {
   name: string;
   role: Role;
   roles: Role[];
+  adminTotpRequired?: boolean;
 }
 
 export interface StaffAccount {

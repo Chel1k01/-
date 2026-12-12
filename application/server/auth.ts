@@ -17,6 +17,8 @@ const cookieOptions = {
   httpOnly: true, sameSite: "lax" as const, secure: process.env.SECURE_COOKIES === "true", path: "/"
 };
 
+const adminTotpRequired = () => process.env.ADMIN_TOTP_REQUIRED !== "false";
+
 function digest(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
@@ -59,7 +61,11 @@ export async function authenticate(email: string, password: string) {
     if (account) await countFailure(account);
     throw new UnauthorizedException("Неверная почта или пароль.");
   }
-  if (!account.roles.includes("ADMIN")) {
+  if (!adminTotpRequired() && email === demoAdminEmail && process.env.DEMO_ACCOUNTS === "true" &&
+      password === process.env.DEMO_ACCOUNT_PASSWORD) {
+    throw new ForbiddenException("Для входа администратора без одноразового кода задайте отдельный пароль в разделе «Сотрудники».");
+  }
+  if (!account.roles.includes("ADMIN") || !adminTotpRequired()) {
     await db.account.updateMany({ where: { id: account.id, lockedUntil: null }, data: { failed: 0 } });
   }
   return account;
@@ -109,6 +115,7 @@ function administratorSecret(account: Account) {
 }
 
 export async function verifyAdminCode(account: Account, raw: unknown) {
+  if (!adminTotpRequired()) return;
   if (typeof raw !== "string" || raw === "") {
     throw new HttpException("Введите одноразовый код администратора.", 412);
   }
@@ -138,7 +145,7 @@ export async function currentAccount(request: Request) {
 }
 
 export function viewer({ id, name, role, roles }: Account): Viewer {
-  return { id, name, role, roles };
+  return { id, name, role, roles, ...(!adminTotpRequired() && roles.includes("ADMIN") ? { adminTotpRequired: false } : {}) };
 }
 
 export async function signIn(account: Account, request: Request, response: Response, activeRole = account.role,
@@ -189,7 +196,7 @@ export async function seedDemoAccounts() {
   if (adminEmail) {
     const existing = await db.account.findUnique({ where: { email: adminEmail } });
     if (existing?.roles.includes("CLIENT")) throw new Error("ADMIN_EMAIL already belongs to a client.");
-    decodeSecret(process.env.ADMIN_TOTP_SECRET ?? "");
+    if (adminTotpRequired()) decodeSecret(process.env.ADMIN_TOTP_SECRET ?? "");
     if (!existing) {
       const password = process.env.ADMIN_PASSWORD ?? "";
       if (password.length < 12 || password.length > 128) throw new Error("Set ADMIN_PASSWORD (12–128 characters).");
@@ -199,7 +206,7 @@ export async function seedDemoAccounts() {
   if (process.env.DEMO_ACCOUNTS !== "true") return;
   const demoPassword = process.env.DEMO_ACCOUNT_PASSWORD ?? "";
   if (demoPassword.length < 12 || demoPassword.length > 128) throw new Error("Set DEMO_ACCOUNT_PASSWORD (12–128 characters).");
-  decodeSecret(process.env.DEMO_ADMIN_TOTP_SECRET ?? "");
+  if (adminTotpRequired()) decodeSecret(process.env.DEMO_ADMIN_TOTP_SECRET ?? "");
   const accounts: { email: string; name: string; role: Role }[] = [
     { email: "client@viktor.test", name: "Демо-клиент", role: "CLIENT" },
     { email: "reception@viktor.test", name: "Демо-мастер", role: "RECEPTIONIST" },
