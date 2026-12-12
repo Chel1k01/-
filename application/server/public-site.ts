@@ -25,9 +25,9 @@ const publicDataPaths = new Set([
 ]);
 
 export function publicSite(clientDir: string) {
-  const configuredUrl = process.env.PUBLIC_SITE_URL?.trim();
+  const configuredUrl = process.env.PUBLIC_SITE_URL?.trim() || process.env.RENDER_EXTERNAL_URL?.trim();
   const configuredOrigin = configuredUrl && parseOrigin(configuredUrl);
-  if (configuredUrl && !configuredOrigin) throw new Error("PUBLIC_SITE_URL must be an HTTP(S) origin without a path, query, or fragment.");
+  if (configuredUrl && !configuredOrigin) throw new Error("The public site URL must be an HTTP(S) origin without a path, query, or fragment.");
 
   const template = readFileSync(join(clientDir, "index.html"), "utf8");
   const router = express.Router();
