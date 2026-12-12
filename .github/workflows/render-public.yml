@@ -1,0 +1,36 @@
+name: Render public smoke test
+
+on:
+  push:
+    branches: [autocontour-beta]
+    paths: [.github/workflows/render-public.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  public:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SITE_URL: https://autocontour-demo.onrender.com
+    steps:
+      - name: Check public HTTPS and application routes
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 4 --retry-all-errors --retry-delay 4 --retry-max-time 130 --max-time 75 "$SITE_URL/api/health" |
+            jq -e '.status == "ok"'
+          curl --fail --silent --show-error --max-time 15 "$SITE_URL/" > /tmp/autocontour-home.html
+          grep -F "rel=\"canonical\" href=\"$SITE_URL/\"" /tmp/autocontour-home.html > /dev/null
+          curl --fail --silent --show-error --max-time 15 "$SITE_URL/api/services" |
+            jq -e 'if type == "array" then {services:length} else error("Invalid services response") end | select(.services > 0)'
+          curl --fail --silent --show-error --max-time 15 "$SITE_URL/api/shop/catalog" |
+            jq -e '{parts:(.parts|length)} | select(.parts > 0)'
+          curl --fail --silent --show-error --max-time 15 "$SITE_URL/vhod/" > /tmp/autocontour-login.html
+          grep -Fi 'noindex' /tmp/autocontour-login.html > /dev/null
+          access=$(curl --silent --show-error --max-time 15 -o /dev/null -w '%{http_code}' "$SITE_URL/api/journal")
+          echo "Anonymous CRM request: HTTP $access"
+          [[ "$access" == 401 || "$access" == 403 ]]
+          echo "Public HTTPS, PostgreSQL, services, catalog and protected CRM verified."
