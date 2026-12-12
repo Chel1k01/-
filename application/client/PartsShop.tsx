@@ -8,6 +8,7 @@ import type { Viewer } from "../shared/services";
 import { api, ApiError } from "./api";
 import { rubles } from "./money";
 import { ProductPhotos } from "./ProductPhotos";
+import { pagesDemo } from "./pages-mode";
 import "./parts-shop.css";
 
 export const partsShopPath = "/avtozapchasti/";
@@ -176,8 +177,8 @@ function CarPicker({ catalog, cars, vehicle, onChoose, onSave, canSave }: {
       <label>Модель<input name="model" list={canSave ? "shop-garage-models" : "shop-car-models"} required maxLength={70} placeholder="Например, Rio" key={make} /></label>
       <datalist id={canSave ? "shop-garage-models" : "shop-car-models"}>{models.map(model => <option key={model} value={model} />)}</datalist>
       <label>Год<input name="year" type="number" min="1980" max={new Date().getFullYear() + 1} placeholder="Например, 2020" /></label>
-      <label>VIN <span>(если известен)</span><input value={vin} onChange={event => setVin(event.target.value.toUpperCase())} maxLength={17}
-        pattern="[A-HJ-NPR-Z0-9]{17}" placeholder="17 знаков" autoComplete="off" /></label>
+      {!pagesDemo && <label>VIN <span>(если известен)</span><input value={vin} onChange={event => setVin(event.target.value.toUpperCase())} maxLength={17}
+        pattern="[A-HJ-NPR-Z0-9]{17}" placeholder="17 знаков" autoComplete="off" /></label>}
       <button className="shop-primary" disabled={saving}>{saving ? "Сохраняем…" : canSave ? "Сохранить автомобиль" : "Подобрать детали"}</button>
     </form>
     {status && <p role="status" className="shop-feedback">{status}</p>}
@@ -239,8 +240,8 @@ function PartDetails({ part, alternatives, vehicle, filters, onAdd }: {
       }}>
         <div><h3>{offer.supplier.name}</h3><p>{offer.stock ? "В наличии " + offer.stock + " шт. · " + eta(offer.deliveryDays) : "Нет в наличии"}</p></div>
         <div className="shop-offer-price">{discounted(offer) && <span className="shop-discount-mark">{discountLabel(offer)}</span>}<PartPrice offer={offer} /></div>
-        <label>Количество<input name="quantity" type="number" min={1} max={Math.min(offer.stock, 99)} defaultValue={1} required disabled={!offer.stock || compatibility === "MISMATCH"} /></label>
-        <button className="shop-primary" disabled={!offer.stock || compatibility === "MISMATCH"}>В корзину</button>
+        {!pagesDemo && <label>Количество<input name="quantity" type="number" min={1} max={Math.min(offer.stock, 99)} defaultValue={1} required disabled={!offer.stock || compatibility === "MISMATCH"} /></label>}
+        {!pagesDemo && <button className="shop-primary" disabled={!offer.stock || compatibility === "MISMATCH"}>В корзину</button>}
       </form>)}
       </div>
       <div id="shop-analog-panel" role="tabpanel" aria-labelledby="shop-tab-analogs" hidden={tab !== "analogs"}>
@@ -257,7 +258,7 @@ function PartDetails({ part, alternatives, vehicle, filters, onAdd }: {
                 <PartPrice offer={offer} />
                 {Number.isFinite(basePrice) && <small className="shop-saving">Дешевле на {rubles.format(basePrice - offer.price)}</small>}
               </div>
-              <button type="button" className="shop-primary" onClick={() => onAdd(offer, 1)}>В корзину</button>
+              {!pagesDemo && <button type="button" className="shop-primary" onClick={() => onAdd(offer, 1)}>В корзину</button>}
             </li>)}</ul>
         </> : <p>Доступных аналогов для этого подбора пока нет.</p>}
       </div>
@@ -294,7 +295,7 @@ export function PartsShop({ viewer }: { viewer: Viewer | null }) {
   const promotionOnly = params.get("promo") === "yes";
   const view = params.get("view") ?? "catalog";
   const id = Number(params.get("part")) || 0;
-  const canOrder = !viewer || viewer.role === "CLIENT";
+  const canOrder = !pagesDemo && (!viewer || viewer.role === "CLIENT");
   const catalogReady = catalog !== undefined;
   const savedSelection = cars.length ? cars : vehicle ? [vehicle] : [];
   const parts = catalog?.parts ?? [];
@@ -339,7 +340,9 @@ export function PartsShop({ viewer }: { viewer: Viewer | null }) {
   }, [viewer?.id, viewer?.role]);
 
   useEffect(() => {
-    try { localStorage.setItem(cartStorage, JSON.stringify(cart)); } catch { /* Browsing can continue with the current cart. */ }
+    if (!pagesDemo) {
+      try { localStorage.setItem(cartStorage, JSON.stringify(cart)); } catch { /* Browsing can continue with the current cart. */ }
+    }
   }, [cart]);
 
   useEffect(() => {

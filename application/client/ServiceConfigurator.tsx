@@ -3,6 +3,7 @@ import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { serviceCategoryLabels, type PublicService, type RequestedService, type ServiceCategory, type Viewer } from "../shared/services";
 import { rubles } from "./money";
 import { QuickServiceBooking } from "./QuickServiceBooking";
+import { pagesDemo, publicAsset } from "./pages-mode";
 import "./service-configurator.css";
 
 const categories = Object.keys(serviceCategoryLabels) as ServiceCategory[];
@@ -101,8 +102,8 @@ function WorkResult({ photo, serviceName, open }: { photo: WorkImage; serviceNam
     <div>
       {(open || opened) && <figure className="work-result">
         <div className="work-comparison-figure" style={{ "--comparison": `${position}%` } as CSSProperties}>
-          <img src={photo.src} alt={photo.alt} loading="lazy" decoding="async" />
-          <img className="work-comparison-before" src={photo.before} alt={`Автомобиль до работы «${serviceName}»`} loading="lazy" decoding="async" />
+          <img src={publicAsset(photo.src)} alt={photo.alt} loading="lazy" decoding="async" />
+          <img className="work-comparison-before" src={publicAsset(photo.before)} alt={`Автомобиль до работы «${serviceName}»`} loading="lazy" decoding="async" />
           <span className="work-comparison-label work-comparison-label--before">До</span>
           <span className="work-comparison-divider" aria-hidden="true" />
           <input type="range" min="0" max="100" value={position} onChange={event => setPosition(Number(event.currentTarget.value))} aria-label={`Сравнить до и после. ${serviceName}`} />
@@ -176,8 +177,8 @@ function WorkSets({ entries, canBook }: { entries: PublicService[]; canBook: boo
           <div><dt>Ориентир по времени</dt><dd>{workDuration(totals.duration)}</dd></div></dl>
         {set.items.some(item => item.demoPrice) && <p className="work-set-note">Демонстрационные расценки</p>}
       </div>
-      {canBook ? <Link className="work-primary" to={workBookingPath(set.items)}>Записаться на этот набор</Link>
-        : <Link className="work-secondary" to="/vhod/">Войти как клиент</Link>}
+      {!pagesDemo && (canBook ? <Link className="work-primary" to={workBookingPath(set.items)}>Записаться на этот набор</Link>
+        : <Link className="work-secondary" to="/vhod/">Войти как клиент</Link>)}
     </article>
   </section>;
 }
@@ -185,7 +186,7 @@ function WorkSets({ entries, canBook }: { entries: PublicService[]; canBook: boo
 export type PublicCatalog = { entries?: PublicService[]; error?: string };
 
 export function ServiceConfigurator({ entries, error, viewer, full = false }: PublicCatalog & { viewer: Viewer | null; full?: boolean }) {
-  const canBook = !viewer || viewer.role === "CLIENT";
+  const canBook = !pagesDemo && (!viewer || viewer.role === "CLIENT");
   const { hash } = useLocation();
   const [params, setParams] = useSearchParams();
   const showSets = !full || params.get("view") === "sets";
@@ -285,8 +286,8 @@ export function ServiceConfigurator({ entries, error, viewer, full = false }: Pu
         {selected.length ? <ul className="work-summary-rows">{selected.map(item => <li key={item.id}><span>{item.name}</span><button type="button" onClick={() => toggle(item.id)} aria-label={`Убрать «${item.name}»`}>×</button></li>)}</ul> : <p className="work-summary-empty">Отметьте нужные работы в списке.</p>}
         <dl><div><dt>Работа</dt><dd>{rubles.format(totals.work)}</dd></div><div><dt>Запчасти</dt><dd>{rubles.format(totals.parts)}</dd></div><div><dt>Ориентир по сроку</dt><dd>{selected.length ? workDuration(totals.duration) : "—"}</dd></div></dl>
         <div className="work-summary-total"><span>Предварительно</span><output aria-live="polite"><span key={amount}>{selected.length ? `от ${rubles.format(amount)}` : "—"}</span></output></div>
-        {canBook ? (selected.length ? <Link className="work-primary" to={workBookingPath(selected)}>Записаться с этим набором</Link>
-          : <button className="work-primary" type="button" disabled>Записаться с этим набором</button>) : <Link className="work-secondary" to="/vhod/">Войти как клиент</Link>}
+        {!pagesDemo && (canBook ? (selected.length ? <Link className="work-primary" to={workBookingPath(selected)}>Записаться с этим набором</Link>
+          : <button className="work-primary" type="button" disabled>Записаться с этим набором</button>) : <Link className="work-secondary" to="/vhod/">Войти как клиент</Link>)}
         {selected.some(item => item.demoPrice) && <p className="work-summary-note">Часть расценок в наборе демонстрационная.</p>}
       </aside>
     </div>)}

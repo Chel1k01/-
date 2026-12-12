@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { questionLimits } from "../shared/questions";
 import { api } from "./api";
+import { pagesDemo } from "./pages-mode";
 import "./faq-page.css";
 
 const faq = [
@@ -157,11 +158,15 @@ export function FaqPage() {
           <summary>{item.question}</summary>
           <div className="faq-answer">
             <p>{item.answer}</p>
-            <Link className="faq-action" to={item.link[0]}>{item.link[1]}</Link>
+            {(!pagesDemo || /^\/(?:avtozapchasti\/(?:$|#)|uslugi\/|usloviya-zapisi\/)/.test(item.link[0])) &&
+              <Link className="faq-action" to={item.link[0]}>{item.link[1]}</Link>}
           </div>
         </details>)}
       </section>
-      <QuestionForm />
+      {pagesDemo ? <aside className="faq-contact">
+        <h2>Учебная витрина</h2>
+        <p>Форма обратной связи работает в полной версии сайта.</p>
+      </aside> : <QuestionForm />}
     </div>
     <section className="faq-map" id="kak-nas-nayti" aria-labelledby="faq-map-title" tabIndex={-1}>
       <div className="faq-map-head">

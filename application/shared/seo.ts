@@ -84,27 +84,33 @@ export function isSeoPagePath(pathname: string) {
   return knownSeoPaths.has(path) || /^\/(?:zakaz-naryad|istoriya)\/\d+\/$/.test(path);
 }
 
-export function getPageSeo(url: URL, origin: string) {
+type SeoOptions = { basePath?: string; demo?: boolean };
+
+export function getPageSeo(url: URL, origin: string, { basePath = "/", demo = false }: SeoOptions = {}) {
   const path = normalizedPath(url.pathname);
   const redirect = redirects.get(path);
   const canonicalPath = redirect ? new URL(redirect, origin).pathname : path;
   const publicPage = publicPages[canonicalPath];
   const shopView = canonicalPath === "/avtozapchasti/" ? url.searchParams.get("view") : null;
   const privateShop = shopView && shopView !== "catalog";
-  if (!publicPage || privateShop) {
+  if (!publicPage || privateShop || (demo && path === "/zapis/")) {
     const section = privateShop ? shopTitles.get(shopView) : accountTitles.get(path);
-    const title = section ? `${section} — ${siteName}` : privateShop ? publicPages["/avtozapchasti/"].title : `${siteName} CRM`;
+    const title = section ? `${section} — ${siteName}` : privateShop ? publicPages["/avtozapchasti/"].title :
+      demo ? `Учебная витрина — ${siteName}` : `${siteName} CRM`;
     return { title, robots: "noindex, nofollow" };
   }
+  const siteRoot = new URL(basePath, origin);
   return {
     ...publicPage,
-    canonical: new URL(canonicalPath, origin).href,
-    image: new URL(sharingImage, origin).href
+    title: demo ? publicPage.title + " · Учебная витрина" : publicPage.title,
+    description: demo && path === "/" ? "Учебная витрина АвтоКонтура. Услуги для Hyundai и Kia, примеры карточек запчастей и сравнение предложений." : publicPage.description,
+    canonical: new URL(canonicalPath.slice(1), siteRoot).href,
+    image: new URL(sharingImage.slice(1), siteRoot).href
   };
 }
 
-export function pageSeoTags(url: URL, origin: string): SeoTag[] {
-  const page = getPageSeo(url, origin);
+export function pageSeoTags(url: URL, origin: string, options?: SeoOptions): SeoTag[] {
+  const page = getPageSeo(url, origin, options);
   const tags: SeoTag[] = [{ name: "title", text: page.title }];
   if (!("description" in page)) return [...tags, { name: "meta", attrs: { name: "robots", content: page.robots } }];
 
@@ -133,17 +139,18 @@ function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[char]!);
 }
 
-export function renderSeoHtml(template: string, url: URL, origin: string) {
-  const tags = pageSeoTags(url, origin).map(({ name, attrs = {}, text }) => {
+export function renderSeoHtml(template: string, url: URL, origin: string, options?: SeoOptions) {
+  const tags = pageSeoTags(url, origin, options).map(({ name, attrs = {}, text }) => {
     const attributes = Object.entries(attrs).map(([key, value]) => ` ${key}="${escapeHtml(value)}"`).join("");
     const opening = `<${name} data-seo${attributes}>`;
     return text === undefined ? opening : `${opening}${escapeHtml(text)}</${name}>`;
   });
   tags.push(`<meta name="site-origin" content="${escapeHtml(origin)}">`);
   if (url.pathname === "/") {
+    const assetRoot = escapeHtml(options?.basePath ?? "/") + "images/";
     tags.push(
-      '<link rel="preload" as="image" href="/images/sorento-workshop-mobile.webp" type="image/webp" media="(max-width: 740px)" fetchpriority="high">',
-      '<link rel="preload" as="image" href="/images/sorento-workshop.webp" type="image/webp" media="(width &gt; 740px)" fetchpriority="high">'
+      `<link rel="preload" as="image" href="${assetRoot}sorento-workshop-mobile.webp" type="image/webp" media="(max-width: 740px)" fetchpriority="high">`,
+      `<link rel="preload" as="image" href="${assetRoot}sorento-workshop.webp" type="image/webp" media="(width &gt; 740px)" fetchpriority="high">`
     );
   }
   return template.replace(/<!-- seo:start -->[\s\S]*?<!-- seo:end -->/, () => tags.join("\n    "));

@@ -5,6 +5,7 @@ import { api } from "./api";
 import "./garage.css";
 import { GarageJourney } from "./GarageJourney";
 import { ServiceConfigurator, type PublicCatalog } from "./ServiceConfigurator";
+import { pagesDemo, publicAsset } from "./pages-mode";
 
 const moscowDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow", dateStyle: "short" });
 const slotDate = new Intl.DateTimeFormat("ru-RU", { timeZone: "UTC", day: "numeric", month: "long" });
@@ -45,15 +46,17 @@ export function GarageHome({ entries, error, viewer }: PublicCatalog & { viewer:
           <h1 id="garage-title">Сервис для<br />Hyundai и Kia</h1>
           <p className="garage-lead">Диагностика, ТО и ремонт корейских автомобилей. После осмотра согласуем работы и стоимость.</p>
           <div className="garage-actions">
-            <Link to="/zapis/" className="garage-button">Записаться на обслуживание</Link>
+            <Link to={pagesDemo ? "/uslugi/" : "/zapis/"} className="garage-button">
+              {pagesDemo ? "Посмотреть услуги и цены" : "Записаться на обслуживание"}
+            </Link>
             <a href="#garage-visit-title" className="garage-link">Как проходит визит</a>
           </div>
-          {canBook && <NearestVisit />}
+          {canBook && !pagesDemo && <NearestVisit />}
         </div>
         <figure className="garage-hero-art">
           <picture>
-            <source media="(max-width: 740px)" srcSet="/images/sorento-workshop-mobile.webp" />
-            <img src="/images/sorento-workshop.webp" width={1440} height={960}
+            <source media="(max-width: 740px)" srcSet={publicAsset("/images/sorento-workshop-mobile.webp")} />
+            <img src={publicAsset("/images/sorento-workshop.webp")} width={1440} height={960}
               alt="Графитовый Kia Sorento в ремонтном боксе" loading="eager" fetchPriority="high" />
           </picture>
           <figcaption>Иллюстрация</figcaption>

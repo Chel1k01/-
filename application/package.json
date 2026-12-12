@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "build": "prisma generate && tsc -p tsconfig.server.json && tsc -p tsconfig.client.json && vite build --configLoader native",
+    "build:pages": "node scripts/build-pages.mjs",
     "start": "node dist/server/server/main.js",
     "test:smoke": "node scripts/smoke-site.mjs",
     "db:deploy": "prisma migrate deploy"

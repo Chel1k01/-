@@ -4,6 +4,7 @@ import { Link, NavLink, useLocation } from "react-router-dom";
 import { hourLabel, roleLabels, weekdays, type Viewer, type WorkWeek } from "../shared/services";
 import { api } from "./api";
 import { Notifications } from "./Communications";
+import { pagesDemo, publicAsset } from "./pages-mode";
 import "./customer-shell.css";
 
 const publicLinks = [
@@ -64,9 +65,9 @@ export function CustomerHeader({ viewer, onLogout }: {
       <nav className="customer-navigation customer-navigation-right" aria-label="Об автосервисе">
         <NavLinks from={2} to={4} onClose={close} />
       </nav>
-      <button className="customer-icon-button customer-account-button" type="button" ref={account}
+      {!pagesDemo && <button className="customer-icon-button customer-account-button" type="button" ref={account}
         aria-label="Меню пользователя" aria-controls="customer-account-menu" aria-expanded={open === "account"}
-        onClick={() => toggle("account")}><span className="customer-icon-person" aria-hidden="true" /></button>
+        onClick={() => toggle("account")}><span className="customer-icon-person" aria-hidden="true" /></button>}
     </div>
     <nav id="customer-mobile-navigation" className="customer-popover customer-mobile-navigation" aria-label="Разделы сайта" hidden={open !== "navigation"}>
       <NavLinks from={0} to={4} onClose={close} />
@@ -190,12 +191,12 @@ function FooterContacts() {
     {publicAddress ? <>
       <address>{publicAddress}</address>
       {mapPreview?.startsWith("/images/") && <Link className="customer-map-preview" to={serviceMap} aria-label="Открыть карту">
-        <img src={mapPreview} width={300} height={150} alt="Карта проезда к автосервису" loading="lazy" decoding="async" />
+        <img src={publicAsset(mapPreview)} width={300} height={150} alt="Карта проезда к автосервису" loading="lazy" decoding="async" />
       </Link>}
     </> : <p className="customer-footer-note">Москва, адрес <span aria-label="уточняется">—</span></p>}
     <Link to={serviceMap} className="customer-footer-map">{publicAddress ? "Проложить маршрут" : "Как нас найти"}</Link>
     <SocialLinks messengerOnly />
-    <Link className="customer-footer-booking" to="/zapis/">Записаться</Link>
+    {!pagesDemo && <Link className="customer-footer-booking" to="/zapis/">Записаться</Link>}
   </div>;
 }
 
@@ -225,7 +226,7 @@ export function CustomerFooter({ homeCatalogReady }: { homeCatalogReady: boolean
       <div className="customer-footer-wrap customer-footer-grid">
         <section className="customer-footer-brand" aria-label="АвтоКонтур">
           <Link className="customer-wordmark" to="/">АвтоКонтур</Link>
-          <p>Запчасти и ремонт с 2010 года</p>
+          <p>{pagesDemo ? "Учебный проект автосервиса Hyundai и Kia" : "Запчасти и ремонт с 2010 года"}</p>
           <div className="customer-footer-schedule-anchor" id="grafik-raboty"><FooterSchedule /></div>
           {publicRating && publicRatingUrl && /^https?:\/\//i.test(publicRatingUrl)
             ? <a className="customer-rating" href={publicRatingUrl} target="_blank" rel="noreferrer">{publicRating}</a>
@@ -236,7 +237,7 @@ export function CustomerFooter({ homeCatalogReady }: { homeCatalogReady: boolean
           <ul className="customer-footer-links">
             <li><Link to="/avtozapchasti/">Каталог запчастей</Link></li>
             <li><Link to="/avtozapchasti/#podbor">Подбор по автомобилю</Link></li>
-            <li><Link to="/avtozapchasti/?view=garage">Автомобили Hyundai и Kia</Link></li>
+            {!pagesDemo && <li><Link to="/avtozapchasti/?view=garage">Автомобили Hyundai и Kia</Link></li>}
             <li><button type="button" onClick={() => setCatalogNotice("Наличие оригинальных деталей и аналогов уточняется по артикулу.")}>Оригинал и аналоги</button></li>
             <li><Link to="/avtozapchasti/?promo=yes">Акции</Link></li>
           </ul>
@@ -245,8 +246,8 @@ export function CustomerFooter({ homeCatalogReady }: { homeCatalogReady: boolean
         <FooterColumn title="Сервис">
           <ul className="customer-footer-links">
             <li><Link to="/uslugi/">Услуги и цены</Link></li>
-            <li><Link to="/zapis/">Запись онлайн</Link></li>
-            <li><Link to="/kabinet/">Мои заявки</Link></li>
+            {!pagesDemo && <li><Link to="/zapis/">Запись онлайн</Link></li>}
+            {!pagesDemo && <li><Link to="/kabinet/">Мои заявки</Link></li>}
             <li><button type="button" onClick={() => setServiceNotice(publicWarranty || "Гарантия —. Условия уточняются перед согласованием работ.")}>Гарантия</button></li>
             <li><Link to="/usloviya-zapisi/">Оплата работ</Link></li>
             <li><Link to="/avtozapchasti/?sort=delivery">Сроки поставки деталей</Link></li>
@@ -265,9 +266,9 @@ export function CustomerFooter({ homeCatalogReady }: { homeCatalogReady: boolean
     </footer>
     {showTop && <button className="customer-back-top" type="button" aria-label="Вернуться наверх" title="Наверх"
       onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })}>↑</button>}
-    <div className="customer-mobile-dock" aria-label="Связаться с сервисом">
+    {!pagesDemo && <div className="customer-mobile-dock" aria-label="Связаться с сервисом">
       {phoneLink ? <a href={phoneLink}>Позвонить</a> : <Link to="/#kontakty">Контакты</Link>}
       <Link className="customer-footer-booking" to="/zapis/">Записаться</Link>
-    </div>
+    </div>}
   </>;
 }

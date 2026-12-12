@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { shopPhotoSets, type ShopPart } from "../shared/parts-shop";
+import { publicAsset } from "./pages-mode";
 
 const originalSets: Record<string, string> = {
   "AC-1014": "oil-filter", "AC-1020": "air-filter", "AC-1025": "cabin-filter",
@@ -8,7 +9,7 @@ const originalSets: Record<string, string> = {
 const frameCount = 3;
 
 function photoSource(set: string, position: number) {
-  return "/images/shop/" + set + "-" + (position + 1) + ".webp";
+  return publicAsset("/images/shop/" + set + "-" + (position + 1) + ".webp");
 }
 
 function series(part: ShopPart) {

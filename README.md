@@ -36,6 +36,17 @@ GitHub Actions собирает контейнер, применяет мигр�
 
 Для внешней публикации разверните Node.js и PostgreSQL на сервере с Docker Compose. GitHub Pages обслуживает статические файлы. [Документация GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)
 
+## Учебная витрина на GitHub Pages
+
+Витрина включает публичные страницы, интерактивный расчёт стоимости услуг и демонстрационный каталог. Цены, предложения поставщиков и примеры отзывов в ней учебные. Для записи, заказов, входа и CRM запустите серверную версию.
+
+```sh
+npm --prefix application ci
+npm --prefix application run build:pages -- https://chel1k01.github.io/-/
+```
+
+Сборка находится в `application/dist/pages`. Для публикации содержимое этой папки размещается в корне ветки `gh-pages`, а в настройках GitHub Pages указывается источник **Deploy from a branch**, ветка **gh-pages**, папка **/(root)**.
+
 ## Запуск подготовленной копии в Windows
 
 В папке для защиты с подготовленными Node.js, PostgreSQL и зависимостями откройте `Запустить сайт.bat`. После сборки сайт откроется на `http://127.0.0.1:8794/`. Остановка через Ctrl+C в окне запуска. Локальная база и журналы хранятся в `%LOCALAPPDATA%\ViktorService`. Для запуска копии из GitHub используйте инструкцию Docker Compose выше.

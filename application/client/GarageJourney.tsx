@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
+import { pagesDemo, publicAsset } from "./pages-mode";
 import "./garage-journey.css";
 
 const journeyStages = [
@@ -121,7 +122,7 @@ export function GarageJourney({ canBook }: { canBook: boolean }) {
           <div className="garage-journey-rail" style={{ "--journey-step": activeStage } as CSSProperties}>
             <div className="garage-journey-track" aria-hidden="true">
               <div className="garage-journey-track-progress" />
-              <img className="garage-journey-cursor" src="/images/kia-stinger-overhead.webp" alt="" width="165" height="384" loading="lazy" decoding="async" />
+              <img className="garage-journey-cursor" src={publicAsset("/images/kia-stinger-overhead.webp")} alt="" width="165" height="384" loading="lazy" decoding="async" />
             </div>
             <div className="garage-journey-navigation" role="tablist" aria-label="Этапы визита" aria-orientation="vertical">
               {journeyStages.map((item, index) => <button type="button" role="tab" key={item.id} id={"garage-journey-tab-" + item.id}
@@ -138,8 +139,8 @@ export function GarageJourney({ canBook }: { canBook: boolean }) {
               return <div className="garage-journey-card-content" key={item.id} data-current={current} aria-hidden={!current} inert={!current}>
                 <figure>
                   {(current || picturesReady) && <picture>
-                    {index === 0 && <source media="(max-width: 740px)" srcSet="/images/sorento-workshop-mobile.webp" />}
-                    <img src={"/images/" + item.photo + ".webp"} alt={item.alt} width="960" height="640" loading="lazy"
+                    {index === 0 && <source media="(max-width: 740px)" srcSet={publicAsset("/images/sorento-workshop-mobile.webp")} />}
+                    <img src={publicAsset("/images/" + item.photo + ".webp")} alt={item.alt} width="960" height="640" loading="lazy"
                       decoding="async" fetchPriority={current ? "auto" : "low"} />
                   </picture>}
                   <figcaption>Иллюстрация</figcaption>
@@ -148,7 +149,7 @@ export function GarageJourney({ canBook }: { canBook: boolean }) {
                   <p className="garage-journey-duration">{item.time}</p>
                   <h3>{item.title}</h3>
                   <p>{item.description}</p>
-                  <Link className="garage-journey-action" to={item.link}>{!canBook && index === 0 ? "Перейти к записи" : item.action}</Link>
+                  {!pagesDemo && <Link className="garage-journey-action" to={item.link}>{!canBook && index === 0 ? "Перейти к записи" : item.action}</Link>}
                 </div>
               </div>;
             })}

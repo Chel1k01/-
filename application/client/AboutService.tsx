@@ -4,6 +4,7 @@ import type { Viewer } from "../shared/services";
 import type { ServiceReview, ServiceReviewFeed } from "../shared/service-reviews";
 import { api } from "./api";
 import { ReviewPage } from "./ReviewPage";
+import { pagesDemo, publicAsset } from "./pages-mode";
 import "./about-service.css";
 
 const gallery = [
@@ -68,15 +69,15 @@ function ServiceGallery({ reduced }: { reduced: boolean }) {
       <div className="garage-shell about-gallery-content">
         {gallery.map(({ src, mobileSrc, alt }, index) => <div className="about-gallery-photo" key={src}>
           <picture>
-            {mobileSrc && <source media="(max-width: 740px)" srcSet={mobileSrc} />}
-            <img src={src} alt={alt} width={index === 0 ? 1440 : 960} height={index === 0 ? 960 : 640}
+            {mobileSrc && <source media="(max-width: 740px)" srcSet={publicAsset(mobileSrc)} />}
+            <img src={publicAsset(src)} alt={alt} width={index === 0 ? 1440 : 960} height={index === 0 ? 960 : 640}
               loading="eager" decoding="async" fetchPriority={index === 0 ? "high" : "auto"} />
           </picture>
         </div>)}
         <div className="about-gallery-title">
           <h1 id="about-service-title">Нас выбирают</h1>
           <p>Диагностика, обслуживание и ремонт Hyundai и Kia в Москве.</p>
-          <Link to="/zapis/">Записаться на обслуживание</Link>
+          {!pagesDemo && <Link to="/zapis/">Записаться на обслуживание</Link>}
         </div>
         <span className="about-gallery-caption">Фотографии иллюстрируют виды работ</span>
       </div>
@@ -287,6 +288,6 @@ export function AboutService({ viewer }: { viewer: Viewer | null }) {
           <div className="about-review-empty"><p>Пока нет опубликованных отзывов.</p><a href="#ostavit-otzyv">Оставить отзыв</a></div>)}
       </div>
     </section>
-    <ReviewPage key={viewer?.id ?? "guest"} viewer={viewer} embedded />
+    {!pagesDemo && <ReviewPage key={viewer?.id ?? "guest"} viewer={viewer} embedded />}
   </div>;
 }
