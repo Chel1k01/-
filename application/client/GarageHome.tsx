@@ -55,7 +55,8 @@ export function GarageHome({ entries, error, viewer }: PublicCatalog & { viewer:
         </div>
         <figure className="garage-hero-art">
           <picture>
-            <source media="(max-width: 740px)" srcSet={publicAsset("/images/sorento-workshop-mobile.webp")} />
+            <source media="(max-width: 740px), (max-width: 960px) and (max-height: 500px) and (pointer: coarse)"
+              srcSet="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'/%3E" />
             <img src={publicAsset("/images/sorento-workshop.webp")} width={1440} height={960}
               alt="Графитовый Kia Sorento в ремонтном боксе" loading="eager" fetchPriority="high" />
           </picture>

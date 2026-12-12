@@ -148,10 +148,7 @@ export function renderSeoHtml(template: string, url: URL, origin: string, option
   tags.push(`<meta name="site-origin" content="${escapeHtml(origin)}">`);
   if (url.pathname === "/") {
     const assetRoot = escapeHtml(options?.basePath ?? "/") + "images/";
-    tags.push(
-      `<link rel="preload" as="image" href="${assetRoot}sorento-workshop-mobile.webp" type="image/webp" media="(max-width: 740px)" fetchpriority="high">`,
-      `<link rel="preload" as="image" href="${assetRoot}sorento-workshop.webp" type="image/webp" media="(width &gt; 740px)" fetchpriority="high">`
-    );
+    tags.push(`<link rel="preload" as="image" href="${assetRoot}sorento-workshop.webp" type="image/webp" media="not ((max-width: 740px) or ((max-width: 960px) and (max-height: 500px) and (pointer: coarse)))" fetchpriority="high">`);
   }
   return template.replace(/<!-- seo:start -->[\s\S]*?<!-- seo:end -->/, () => tags.join("\n    "));
 }

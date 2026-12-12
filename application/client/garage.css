@@ -188,24 +188,15 @@
   .public-content--garage { --customer-header-offset: 65px; }
 }
 
-@media (max-width: 740px) {
+@media (max-width: 740px), (max-width: 960px) and (max-height: 500px) and (pointer: coarse) {
+  .garage-hero { background: #fff; }
   .garage-hero-inner { grid-template-columns: minmax(0, 1fr); min-height: 0; padding-block: 34px 25px; }
   .garage-hero-inner::after { display: none; }
   .garage-hero h1 { font-size: clamp(2.8rem, 10vw, 5rem); }
   .garage-location { margin-bottom: 10px; }
   .garage-lead { margin-top: 12px; }
   .garage-actions { margin-top: 15px; }
-  .garage-hero-art { position: relative; inset: auto; width: 100%; height: clamp(230px, 60vw, 360px); }
-  .garage-hero-art::after { background: linear-gradient(180deg, #fff, rgb(255 255 255 / 56%) 11%, transparent 34%); }
-  .garage-hero::before {
-    position: absolute;
-    inset: 0 0 auto;
-    height: calc(var(--customer-header-offset) + 48px);
-    background: linear-gradient(180deg, rgb(255 255 255 / 25%), #fff) no-repeat,
-      url("/images/sorento-workshop-mobile.webp") 65% 44% / cover no-repeat;
-    content: "";
-    pointer-events: none;
-  }
+  .garage-hero-art { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

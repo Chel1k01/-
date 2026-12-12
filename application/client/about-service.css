@@ -204,14 +204,56 @@
 }
 @media (max-width: 880px) { .about-service { --about-header-fallback: 65px; } }
 
-@media (max-width: 620px) {
+@media (max-width: 740px), (max-width: 960px) and (max-height: 500px) and (pointer: coarse) {
+  .about-service-gallery { min-height: calc(100svh + clamp(120px, 30svh, 240px)); }
+  .about-gallery-content {
+    --about-mobile-shift: calc(var(--about-gallery-shift, 0px) * .55);
+    padding-bottom: calc(36px + var(--about-dock-height, 0px));
+  }
   .about-gallery-photo { width: 64%; }
-  .about-gallery-photo:nth-child(1) { inset: 9% auto 60% -10%; }
-  .about-gallery-photo:nth-child(2) { inset: 4% -11% 60% auto; }
-  .about-gallery-photo:nth-child(3) { inset: 63% auto 9% -12%; }
-  .about-gallery-photo:nth-child(4) { inset: 64% -11% 5% auto; }
+  .about-gallery-photo:nth-child(1) { inset: 9% auto 60% -10%; transform: translateY(calc(var(--about-mobile-shift) * .45)); }
+  .about-gallery-photo:nth-child(2) { inset: 4% -11% 60% auto; transform: translateY(calc(var(--about-mobile-shift) * -.62)); }
+  .about-gallery-photo:nth-child(3) { inset: 63% auto 9% -12%; transform: translateY(calc(var(--about-mobile-shift) * -.6)); }
+  .about-gallery-photo:nth-child(4) { inset: 64% -11% 5% auto; transform: translateY(calc(var(--about-mobile-shift) * .51)); }
   .about-gallery-content::after { background: linear-gradient(#081e3529 10%, #081e35fa 38% 63%, #081e3529 90%); }
+  .about-gallery-title { min-width: 0; padding: 16px 0; }
+  .about-gallery-title h1 { font-size: clamp(2.85rem, 11vw, 5.75rem); }
+  .about-gallery-title p { margin-block: 14px 18px; }
+  .about-gallery-caption {
+    inset-inline: 0 auto;
+    bottom: calc(12px + var(--about-dock-height, 0px));
+    max-width: 100%;
+    text-align: start;
+  }
+
+  .about-rating, .about-client-total { padding-inline: 6px; }
+  .about-rating .about-stars { font-size: clamp(1.45rem, 6vw, 2rem); }
   .about-carousel-controls button { padding-inline: 9px; font-size: .9rem; }
+  .about-service .review-rating-options { display: grid; grid-template-columns: repeat(5, minmax(0, 44px)); }
+  .about-service .review-rating-options label span { width: 100%; }
+  .about-service .review-fields :is(input:not([type="radio"]), select, textarea) { font-size: max(1em, 16px); }
+}
+
+@media (max-width: 600px) {
+  #root:has(> .customer-mobile-dock) .about-service {
+    --about-dock-height: calc(64px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 400px) {
+  .about-carousel-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 7px;
+  }
+  .about-carousel-controls button { padding-inline: 6px; overflow-wrap: anywhere; }
+  .about-carousel-controls button:nth-child(4) { grid-column: 1 / -1; justify-self: end; }
+}
+
+@media (max-width: 740px) and (max-height: 430px), (max-width: 960px) and (max-height: 500px) and (pointer: coarse) {
+  .about-gallery-title { padding-block: 0; }
+  .about-gallery-title h1 { font-size: clamp(2.25rem, 8vw, 3.75rem); }
+  .about-gallery-title p { margin-block: 8px 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
