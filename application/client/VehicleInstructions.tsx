@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { instructionAndAuditRoles } from "../shared/admin";
 import { documentModels } from "../shared/vehicle-documents";
 import type { PublicService, Viewer } from "../shared/services";
 import { AdminPage } from "./Admin";
@@ -36,7 +37,7 @@ export function VehicleInstructions({ viewer }: { viewer: Viewer | null }) {
   const [services, setServices] = useState<PublicService[]>();
   const [error, setError] = useState("");
   const [tab, setTab] = useState<"maintenance" | "manual">();
-  const allowed = viewer?.role === "ADMIN";
+  const allowed = Boolean(viewer && instructionAndAuditRoles.includes(viewer.role));
   useEffect(() => {
     if (!allowed) return;
     const controller = new AbortController();
@@ -63,7 +64,7 @@ export function VehicleInstructions({ viewer }: { viewer: Viewer | null }) {
     setParams(next, { replace: true });
   }
 
-  return <AdminPage title="Инструкции" viewer={viewer}>
+  return <AdminPage title="Инструкции" viewer={viewer} roles={instructionAndAuditRoles}>
     <div className="kia-guide-filters">
       <label>Модель<select value={model.id} onChange={event => select("model", event.target.value)}>
         {(["Kia", "Hyundai"] as const).map(brand => <optgroup key={brand} label={brand}>

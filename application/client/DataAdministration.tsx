@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { auditLabels, importMaxBytes, importMaxRows, importMime, type AuditPage, type ImportReport } from "../shared/admin";
+import { auditLabels, importMaxBytes, importMaxRows, importMime, instructionAndAuditRoles, type AuditPage, type ImportReport } from "../shared/admin";
 import { paymentMethodLabels, roleLabels, type Viewer } from "../shared/services";
 import { AdminPage } from "./Admin";
 import { api } from "./api";
@@ -12,7 +12,7 @@ export function AuditLog({ viewer }: { viewer: Viewer | null }) {
   const [page, setPage] = useState<AuditPage>();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
-  const allowed = viewer?.role === "ADMIN";
+  const allowed = Boolean(viewer && instructionAndAuditRoles.includes(viewer.role));
   useEffect(() => {
     if (!allowed) return;
     const controller = new AbortController();
@@ -42,7 +42,8 @@ export function AuditLog({ viewer }: { viewer: Viewer | null }) {
     setFilter({ query: query.toString(), before: null });
   }
 
-  return <AdminPage title="Журнал действий" viewer={viewer}>
+  return <AdminPage title="Журнал действий" viewer={viewer} roles={instructionAndAuditRoles}>
+    {viewer?.role === "MECHANIC" && <p className="muted">События по вашим назначениям и входам в систему.</p>}
     <form className="assignment-form calendar-settings" onSubmit={search}>
       <label>Дата с<input name="from" type="date" /></label>
       <label>Дата по<input name="to" type="date" /></label>
@@ -59,7 +60,10 @@ export function AuditLog({ viewer }: { viewer: Viewer | null }) {
         <thead><tr><th scope="col">Дата и время, МСК</th><th scope="col">Пользователь</th><th scope="col">Действие</th><th scope="col">Подробности</th></tr></thead>
         <tbody>{page.entries.map(event => <tr key={event.id}>
           <td>{moscowTime.format(new Date(event.createdAt))}</td>
-          <td>{event.actorName ?? (event.bookingId ? "Гость" : "—")}{event.actorRole && <div>{roleLabels[event.actorRole]}</div>}</td>
+          <td>{event.actorName ?? (event.bookingId && !event.actorRole ? "Гость" : null)}
+            {event.actorRole && <div>{roleLabels[event.actorRole]}</div>}
+            {!event.actorName && !event.actorRole && !event.bookingId && "—"}
+          </td>
           <td>{auditLabels[event.action]}</td>
           <td>
             {event.bookingId && <Link to={`/zhurnal/#booking-${event.bookingId}`}>Заявка №{event.bookingId}</Link>}

@@ -2,6 +2,7 @@ import { BadGatewayException, Controller, ForbiddenException, Get, NotFoundExcep
 import type { Request, Response } from "express";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream } from "node:stream/web";
+import { instructionAndAuditRoles } from "../shared/admin";
 import { documentModels } from "../shared/vehicle-documents";
 import { currentAccount } from "./auth";
 
@@ -9,7 +10,10 @@ import { currentAccount } from "./auth";
 export class VehicleInstructionsController {
   @Get(":model/:file")
   async pdf(@Param("model") modelId: string, @Param("file") file: string, @Req() request: Request, @Res() response: Response) {
-    if ((await currentAccount(request))?.role !== "ADMIN") throw new ForbiddenException("Раздел доступен администратору.");
+    const account = await currentAccount(request);
+    if (!account || !instructionAndAuditRoles.includes(account.role)) {
+      throw new ForbiddenException("Инструкции доступны администратору и механику.");
+    }
     const model = documentModels.find(item => item.id === modelId);
     if (!model || (file !== "maintenance.pdf" && file !== "manual.pdf")) throw new NotFoundException("Документ не найден.");
     const source = new URL(file === "maintenance.pdf" ? model.maintenance : model.manual);

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { instructionAndAuditRoles } from "../shared/admin";
 import { bookingChannels, roleLabels, stages, type Booking, type CustomerCard, type JournalBooking, type PublicService, type ServicePost, type Viewer } from "../shared/services";
 import { api, ApiError } from "./api";
 import { Estimates } from "./Estimates";
@@ -596,8 +597,8 @@ const workplaceSections: readonly {
   { id: "administration", title: "Администрирование", links: [
     { path: "/otchety/", title: "Отчёты", roles: ["ADMIN"] },
     { path: "/sotrudniki/", title: "Сотрудники", roles: ["ADMIN"] },
-    { path: "/instruktsii/", title: "Инструкции", roles: adminRole },
-    { path: "/zhurnal-deystviy/", title: "Журнал действий", roles: ["ADMIN"] },
+    { path: "/instruktsii/", title: "Инструкции", roles: instructionAndAuditRoles },
+    { path: "/zhurnal-deystviy/", title: "Журнал действий", roles: instructionAndAuditRoles },
     { path: "/import/", title: "Импорт клиентов", roles: ["ADMIN"] }
   ] }
 ];

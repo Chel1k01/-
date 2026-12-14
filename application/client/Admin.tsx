@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { stages, type CalendarData, type ReportData, type Viewer } from "../shared/services";
+import { stages, type CalendarData, type ReportData, type Role, type Viewer } from "../shared/services";
 import { api } from "./api";
 import { rubles as money } from "./money";
 import { ReportCharts } from "./ReportCharts";
@@ -15,10 +15,13 @@ function shiftDay(day: string, days: number) {
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 }
-export function AdminPage({ title, viewer, children }: { title: string; viewer: Viewer | null; children: ReactNode }) {
+export function AdminPage({ title, viewer, roles, children }: {
+  title: string; viewer: Viewer | null; roles?: readonly Role[]; children: ReactNode;
+}) {
+  const allowed = viewer && (roles ? roles.includes(viewer.role) : viewer.role === "ADMIN");
   return <section className="page info admin-page"><h1>{title}</h1>
-    {viewer?.role === "ADMIN" ? children : viewer ? <p>Раздел доступен администратору.</p>
-      : <p><Link to="/vhod/">Войдите</Link> как администратор.</p>}
+    {allowed ? children : viewer ? <p>{roles ? "Раздел недоступен для этой роли." : "Раздел доступен администратору."}</p>
+      : <p><Link to="/vhod/">Войдите</Link> {roles ? "под учётной записью сотрудника." : "как администратор."}</p>}
   </section>;
 }
 
