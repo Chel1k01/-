@@ -1,6 +1,7 @@
 .role-access { display: grid; gap: 16px; }
+.role-access > label { display: grid; gap: 4px; min-width: 0; }
+.staff-role-access .role-access { padding-block-start: 12px; }
 .role-access-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
-.role-access-tabs button[aria-pressed="true"] { background: var(--crm-navy); color: #fff; border-color: var(--crm-navy); }
 .role-access-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr)); gap: 12px; }
 .role-access-grid fieldset { display: grid; align-content: start; gap: 4px; min-width: 0; padding: 10px 12px 12px; border: 1px solid var(--crm-line); border-radius: 6px; background: #f7fafc; }
 .role-access-grid legend { padding-inline: 5px; font-weight: 700; }

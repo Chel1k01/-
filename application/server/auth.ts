@@ -150,8 +150,24 @@ export async function crmSectionsFor(role: Exclude<Role, "CLIENT">) {
   return saved ? saved.sections.filter(isCrmSection) : defaultCrmSections(role);
 }
 
-export async function viewer({ id, name, role, roles }: Account): Promise<Viewer> {
-  return { id, name, role, roles, ...(role === "CLIENT" ? {} : { crmSections: await crmSectionsFor(role) }),
+async function customAccess({ crmCustomRoleId, role }: Account) {
+  if (!crmCustomRoleId || role === "ADMIN" || role === "CLIENT") return null;
+  const custom = await db.crmCustomRole.findUnique({ where: { id: crmCustomRoleId }, select: { name: true, base: true, sections: true } });
+  return custom?.base === role ? custom : null;
+}
+
+export async function accountCrmSections(account: Account) {
+  if (account.role === "CLIENT") return [];
+  const custom = await customAccess(account);
+  return custom ? custom.sections.filter(isCrmSection) : crmSectionsFor(account.role);
+}
+
+export async function viewer(account: Account): Promise<Viewer> {
+  const { id, name, role, roles } = account;
+  const custom = await customAccess(account);
+  return { id, name, role, roles, ...(role === "CLIENT" ? {} : {
+    crmSections: custom ? custom.sections.filter(isCrmSection) : await crmSectionsFor(role)
+  }), ...(custom ? { customRoleName: custom.name } : {}),
     ...(!adminTotpRequired() && roles.includes("ADMIN") ? { adminTotpRequired: false } : {}) };
 }
 

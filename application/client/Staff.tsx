@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { hasCrmSection } from "../shared/crm-access";
+import { hasCrmSection, type CrmCustomRole } from "../shared/crm-access";
 import { roleLabels, staffRoles, type Role, type StaffAccount, type StaffRole, type Viewer } from "../shared/services";
 import { api } from "./api";
+import { RolePermissions } from "./RoleAccess";
 import "./staff-directory.css";
 
 const headers = { "Content-Type": "application/json" };
@@ -19,13 +20,15 @@ function restrictDigits(event: FormEvent<HTMLInputElement>, length: number) {
   field.setSelectionRange(position, position);
 }
 
-function StaffEditor({ employee, self, onClose, onSave }: {
-  employee?: StaffAccount; self: boolean; onClose: () => void; onSave: (result: StaffResult) => void;
+function StaffEditor({ employee, self, onClose, onSave, onAccessSaved }: {
+  employee?: StaffAccount; self: boolean; onClose: () => void; onSave: (result: StaffResult) => void; onAccessSaved: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [roles, setRoles] = useState<StaffRole[]>(employee?.roles ?? ["RECEPTIONIST"]);
   const [defaultRole, setDefaultRole] = useState<StaffRole | "">(employee?.role ?? "RECEPTIONIST");
   const [active, setActive] = useState(employee?.active ?? true);
+  const [customRoleId, setCustomRoleId] = useState(employee?.crmCustomRoleId ?? null);
+  const [customRoles, setCustomRoles] = useState<CrmCustomRole[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -41,6 +44,7 @@ function StaffEditor({ employee, self, onClose, onSave }: {
   function toggle(role: StaffRole, checked: boolean) {
     const next = checked ? [...roles, role] : roles.filter(item => item !== role);
     setRoles(next);
+    if (customRoles.some(custom => custom.id === customRoleId && !next.includes(custom.base))) setCustomRoleId(null);
     if (!defaultRole || !next.includes(defaultRole)) setDefaultRole(next[0] ?? "");
   }
 
@@ -56,7 +60,7 @@ function StaffEditor({ employee, self, onClose, onSave }: {
         method: employee ? "PATCH" : "POST", headers,
         body: JSON.stringify({
           name: data.get("name"), email: employee ? undefined : data.get("email"),
-          password: data.get("password") || undefined, role: defaultRole, roles, active,
+          password: data.get("password") || undefined, role: defaultRole, roles, active, crmCustomRoleId: customRoleId,
           passportSeries: data.get("passportSeries"), passportNumber: data.get("passportNumber"),
           contractNumber: data.get("contractNumber"), contractStart: data.get("contractStart"), contractEnd: data.get("contractEnd")
         })
@@ -97,6 +101,19 @@ function StaffEditor({ employee, self, onClose, onSave }: {
               onChange={event => toggle(role, event.target.checked)} />{roleLabels[role]}
           </label>)}</div>
         </fieldset>
+        {customRoles.length > 0 && <label>Пользовательская роль
+          <select value={customRoleId ?? ""} onChange={event => {
+            const custom = customRoles.find(role => role.id === Number(event.currentTarget.value));
+            setCustomRoleId(custom?.id ?? null);
+            if (custom) {
+              if (!roles.includes(custom.base)) setRoles([...roles, custom.base]);
+              if (!self) setDefaultRole(custom.base);
+            }
+          }}>
+            <option value="">Стандартные права</option>
+            {customRoles.map(custom => <option key={custom.id} value={custom.id}>{custom.name} · {roleLabels[custom.base]}</option>)}
+          </select>
+        </label>}
         {employee && <label className="staff-active"><input type="checkbox" checked={active} disabled={self}
           onChange={event => setActive(event.target.checked)} />Учётная запись активна</label>}
       </fieldset>
@@ -122,6 +139,11 @@ function StaffEditor({ employee, self, onClose, onSave }: {
         {busy ? "Сохраняем…" : employee ? "Сохранить сотрудника" : "Создать сотрудника"}
       </button>
     </form>
+    <details className="request-details staff-role-access">
+      <summary>Права ролей и создание роли</summary>
+      <RolePermissions initialRole={employee?.crmCustomRoleId ? `custom:${employee.crmCustomRoleId}` : employee?.role}
+        onCustomRoles={setCustomRoles} onSaved={onAccessSaved} />
+    </details>
   </dialog>;
 }
 
@@ -215,7 +237,7 @@ export function Staff({ viewer, onCurrentChanged }: { viewer: Viewer | null; onC
         })}
       </ul>}
       {canManage && editor && <StaffEditor key={editor === "new" ? "new" : editor.id} employee={editor === "new" ? undefined : editor}
-        self={editor !== "new" && editor.id === viewer?.id} onClose={() => setEditor(undefined)} onSave={saved} />}
+        self={editor !== "new" && editor.id === viewer?.id} onClose={() => setEditor(undefined)} onSave={saved} onAccessSaved={onCurrentChanged} />}
     </>}
   </section>;
 }
@@ -244,7 +266,7 @@ export function RoleSwitcher({ viewer, onSwitch }: { viewer: Viewer; onSwitch: (
   }
 
   return <details className="role-menu">
-    <summary title="Рабочая роль">{roleLabels[viewer.role]}</summary>
+    <summary title="Рабочая роль">{viewer.customRoleName ?? roleLabels[viewer.role]}</summary>
     {viewer.roles.length < 2 ? <div className="role-panel">
       <Link to="/sotrudniki/" onClick={event => {
         const menu = event.currentTarget.closest("details");

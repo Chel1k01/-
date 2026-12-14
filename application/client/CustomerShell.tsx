@@ -1,11 +1,13 @@
 /// <reference types="vite/client" />
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { crmStartPath, hasCrmSection } from "../shared/crm-access";
+import { crmStartPath } from "../shared/crm-access";
 import { hourLabel, roleLabels, weekdays, type Viewer, type WorkWeek } from "../shared/services";
+import type { ServiceReviewFeed } from "../shared/service-reviews";
 import { api } from "./api";
 import { Notifications } from "./Communications";
 import { pagesDemo, publicAsset } from "./pages-mode";
+import { phoneLink, publicAddress, publicPhone, serviceMap } from "./public-contact";
 import "./customer-shell.css";
 
 const publicLinks = [
@@ -66,9 +68,12 @@ export function CustomerHeader({ viewer, onLogout }: {
       <nav className="customer-navigation customer-navigation-right" aria-label="Об автосервисе">
         <NavLinks from={2} to={4} onClose={close} />
       </nav>
-      {!pagesDemo && <button className="customer-icon-button customer-account-button" type="button" ref={account}
-        aria-label="Меню пользователя" aria-controls="customer-account-menu" aria-expanded={open === "account"}
-        onClick={() => toggle("account")}><span className="customer-icon-person" aria-hidden="true" /></button>}
+      {!pagesDemo && <div className="customer-header-actions">
+        {viewer && <Notifications key={`${viewer.id}:${viewer.role}`} role={viewer.role} iconOnly onOpen={close} />}
+        <button className="customer-icon-button customer-account-button" type="button" ref={account}
+          aria-label="Меню пользователя" aria-controls="customer-account-menu" aria-expanded={open === "account"}
+          onClick={() => toggle("account")}><span className="customer-icon-person" aria-hidden="true" /></button>
+      </div>}
     </div>
     <nav id="customer-mobile-navigation" className="customer-popover customer-mobile-navigation" aria-label="Разделы сайта" hidden={open !== "navigation"}>
       <NavLinks from={0} to={4} onClose={close} />
@@ -91,13 +96,17 @@ export function CustomerHeader({ viewer, onLogout }: {
               <Link to="/avtozapchasti/?view=cart" onClick={close}>Корзина</Link>
               <Link to="/avtozapchasti/?view=orders" onClick={close}>Мои заказы</Link>
             </section>
-            <Link className="customer-account-garage" to="/avtozapchasti/?view=garage" onClick={close}>
+            <Link className="customer-account-garage" to="/garazh/" onClick={close}>
               Мой гараж <span aria-hidden="true">→</span>
             </Link>
           </>}
         </nav>
-        <Notifications key={`${viewer.id}:${viewer.role}`} role={viewer.role} />
-        <button type="button" className="customer-logout" onClick={() => { close(); onLogout(); }}>Выйти</button>
+        <button type="button" className="customer-logout" onClick={() => { close(); onLogout(); }}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M10 5H5v14h5m5-12 5 5-5 5m5-5H9"/>
+          </svg>
+          Выйти
+        </button>
       </> : <nav className="customer-account-links" aria-label="Меню пользователя">
         <Link to="/vhod/" onClick={close}>Войти в личный кабинет</Link>
       </nav>)}
@@ -152,17 +161,11 @@ function FooterSchedule() {
   </div>;
 }
 
-const publicPhone = import.meta.env.VITE_SERVICE_PHONE?.trim();
-const phoneDigits = publicPhone?.replace(/[\s()-]/g, "");
-const phoneLink = phoneDigits && /^\+?\d{7,15}$/.test(phoneDigits) ? `tel:${phoneDigits}` : null;
-const publicAddress = import.meta.env.VITE_SERVICE_ADDRESS?.trim();
 const publicInn = import.meta.env.VITE_SERVICE_INN?.trim();
 const publicOgrn = import.meta.env.VITE_SERVICE_OGRN?.trim();
-const publicRating = import.meta.env.VITE_SERVICE_RATING?.trim();
-const publicRatingUrl = import.meta.env.VITE_SERVICE_RATING_URL?.trim();
 const publicWarranty = import.meta.env.VITE_SERVICE_WARRANTY?.trim();
 const mapPreview = import.meta.env.VITE_SERVICE_MAP_PREVIEW?.trim();
-const serviceMap = "/faq/#kak-nas-nayti";
+const ratingNumber = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 });
 
 const social = [
   { label: "ВКонтакте", symbol: "VK", icon: null },
@@ -170,14 +173,27 @@ const social = [
   { label: "WhatsApp", symbol: "WA", icon: "M4 20.5 5 17a8 8 0 1 1 3.2 2.4L4 20.5Zm5-13c-.8.3-1.1 1-.7 2 .7 2 2.5 3.8 4.7 4.6 1 .3 1.8-.2 2.1-.9l.4-.7-2.2-1.1-.8 1a6 6 0 0 1-2.6-2.4l.7-.9-.9-2.2Z" }
 ];
 
+function useTimedNotice() {
+  const [message, setMessage] = useState("");
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  function show(next: string) {
+    window.clearTimeout(timer.current);
+    setMessage(next);
+    timer.current = window.setTimeout(() => setMessage(""), 5000);
+  }
+  return { message, show };
+}
+
 function SocialLinks({ messengerOnly = false }: { messengerOnly?: boolean }) {
-  return <div className="customer-social" aria-label={messengerOnly ? "Мессенджеры" : "Социальные сети"}>
+  const notice = useTimedNotice();
+  return <><div className="customer-social" aria-label={messengerOnly ? "Мессенджеры" : "Социальные сети"}>
     {social.slice(messengerOnly ? 1 : 0).map(({ label, symbol, icon }) => <button key={label} type="button"
       aria-label={messengerOnly || icon ? label : `${symbol} — ${label}`} title={label}
-      onClick={() => window.alert(`Ссылка на ${label} скоро появится.`)}>
+      onClick={() => notice.show(`Ссылка на ${label} скоро появится.`)}>
       {messengerOnly ? label : icon ? <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true"><path d={icon} /></svg> : symbol}
     </button>)}
-  </div>;
+  </div><p className="customer-footer-response" role="status">{notice.message}</p></>;
 }
 
 function FooterColumn({ title, children, id }: { title: string; children: ReactNode; id?: string }) {
@@ -190,13 +206,11 @@ function FooterColumn({ title, children, id }: { title: string; children: ReactN
 function FooterContacts() {
   return <div className="customer-footer-contacts">
     {phoneLink ? <a className="customer-footer-phone" href={phoneLink}>{publicPhone}</a> : <p className="customer-footer-note">Телефон <span aria-label="уточняется">—</span></p>}
-    {publicAddress ? <>
-      <address>{publicAddress}</address>
-      {mapPreview?.startsWith("/images/") && <Link className="customer-map-preview" to={serviceMap} aria-label="Открыть карту">
-        <img src={publicAsset(mapPreview)} width={300} height={150} alt="Карта проезда к автосервису" loading="lazy" decoding="async" />
-      </Link>}
-    </> : <p className="customer-footer-note">Москва, адрес <span aria-label="уточняется">—</span></p>}
-    <Link to={serviceMap} className="customer-footer-map">{publicAddress ? "Проложить маршрут" : "Как нас найти"}</Link>
+    <address>{publicAddress}</address>
+    {mapPreview?.startsWith("/images/") && <Link className="customer-map-preview" to={serviceMap} aria-label="Открыть карту">
+      <img src={publicAsset(mapPreview)} width={300} height={150} alt="Карта проезда к автосервису" loading="lazy" decoding="async" />
+    </Link>}
+    <Link to={serviceMap} className="customer-footer-map">Проложить маршрут</Link>
     <SocialLinks messengerOnly />
     {!pagesDemo && <Link className="customer-footer-booking" to="/zapis/">Записаться</Link>}
   </div>;
@@ -204,9 +218,17 @@ function FooterContacts() {
 
 export function CustomerFooter({ homeCatalogReady }: { homeCatalogReady: boolean }) {
   const [showTop, setShowTop] = useState(false);
-  const [catalogNotice, setCatalogNotice] = useState("");
-  const [serviceNotice, setServiceNotice] = useState("");
+  const [rating, setRating] = useState<Pick<ServiceReviewFeed, "rating" | "reviewCount">>();
+  const catalogNotice = useTimedNotice();
+  const serviceNotice = useTimedNotice();
   const { hash, key } = useLocation();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const endpoint = pagesDemo ? "service-reviews" : "service-reviews/summary";
+    void api<Pick<ServiceReviewFeed, "rating" | "reviewCount">>(endpoint, { signal: controller.signal }).then(setRating, () => undefined);
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     const check = () => setShowTop(window.scrollY > 560);
@@ -230,31 +252,32 @@ export function CustomerFooter({ homeCatalogReady }: { homeCatalogReady: boolean
           <Link className="customer-wordmark" to="/">АвтоКонтур</Link>
           <p>{pagesDemo ? "Учебный проект автосервиса Hyundai и Kia" : "Запчасти и ремонт с 2010 года"}</p>
           <div className="customer-footer-schedule-anchor" id="grafik-raboty"><FooterSchedule /></div>
-          {publicRating && publicRatingUrl && /^https?:\/\//i.test(publicRatingUrl)
-            ? <a className="customer-rating" href={publicRatingUrl} target="_blank" rel="noreferrer">{publicRating}</a>
-            : <p className="customer-footer-note">Рейтинг <span aria-label="уточняется">—</span></p>}
+          {rating?.rating != null && <Link to="/o-servise/#otzyvy" className="customer-rating"
+            aria-label={`Рейтинг ${ratingNumber.format(rating.rating)} из 5 по ${rating.reviewCount} отзывам`}>
+            <span aria-hidden="true">★</span> {ratingNumber.format(rating.rating)} из 5
+          </Link>}
           <SocialLinks />
         </section>
         <FooterColumn title="Каталог">
           <ul className="customer-footer-links">
             <li><Link to="/avtozapchasti/">Каталог запчастей</Link></li>
             <li><Link to="/avtozapchasti/#podbor">Подбор по {pagesDemo ? "автомобилю" : "VIN"}</Link></li>
-            {!pagesDemo && <li><Link to="/avtozapchasti/?view=garage">Автомобили Hyundai и Kia</Link></li>}
-            <li><button type="button" onClick={() => setCatalogNotice("Наличие оригинальных деталей и аналогов уточняется по артикулу.")}>Оригинал и аналоги</button></li>
+            {!pagesDemo && <li><Link to="/garazh/">Мой гараж</Link></li>}
+            <li><button type="button" onClick={() => catalogNotice.show("Наличие оригинальных деталей и аналогов уточняется по артикулу.")}>Оригинал и аналоги</button></li>
             <li><Link to="/avtozapchasti/?promo=yes">Акции</Link></li>
           </ul>
-          <p className="customer-footer-response" role="status">{catalogNotice}</p>
+          <p className="customer-footer-response" role="status">{catalogNotice.message}</p>
         </FooterColumn>
         <FooterColumn title="Сервис">
           <ul className="customer-footer-links">
             <li><Link to="/uslugi/">Услуги и цены</Link></li>
             {!pagesDemo && <li><Link to="/zapis/">Запись онлайн</Link></li>}
             {!pagesDemo && <li><Link to="/kabinet/">Мои заявки</Link></li>}
-            <li><button type="button" onClick={() => setServiceNotice(publicWarranty || "Гарантия —. Условия уточняются перед согласованием работ.")}>Гарантия</button></li>
+            <li><button type="button" onClick={() => serviceNotice.show(publicWarranty || "Условия гарантии уточняются перед согласованием работ.")}>Гарантия</button></li>
             <li><Link to="/usloviya-zapisi/">Оплата работ</Link></li>
             <li><Link to="/avtozapchasti/?sort=delivery">Сроки поставки деталей</Link></li>
           </ul>
-          <p className="customer-footer-response" role="status">{serviceNotice}</p>
+          <p className="customer-footer-response" role="status">{serviceNotice.message}</p>
         </FooterColumn>
         <FooterColumn title="Контакты" id="kontakty"><FooterContacts /></FooterColumn>
       </div>

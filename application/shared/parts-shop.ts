@@ -64,7 +64,7 @@ export type ShopPart = {
   origin: "ORIGINAL" | "ANALOG"; estimatePrice?: ShopEstimatePrice | null;
   description: string; active: boolean; demo: boolean; photoSet: string | null; fits: ShopFit[]; offers: ShopOffer[]; analogIds: number[];
 };
-export const shopPageSize = 24;
+export const shopPageSize = 100;
 export const shopAdminPageSize = 40;
 export type ShopPartPage = { parts: ShopPart[]; page: number; total: number };
 export type ShopCatalog = ShopPartPage & {

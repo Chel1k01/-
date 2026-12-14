@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Header, NotFoundException, Param, Patch, Post, Req } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, Header, NotFoundException, Param, Patch, Post, Req } from "@nestjs/common";
 import { Prisma, type PriceItem } from "@prisma/client";
 import type { Request } from "express";
 import type { PriceEntry, PublicService } from "../shared/services";
@@ -53,8 +53,7 @@ export class CatalogController {
   @Get("journal/price-list")
   @Header("Cache-Control", "no-store")
   async quotePrices(@Req() request: Request) {
-    const { role } = await requireCrmSection(request, "journal");
-    if (role !== "RECEPTIONIST" && role !== "ADMIN") throw new ForbiddenException();
+    await requireCrmSection(request, "journal");
     return (await db.priceItem.findMany({ where: { active: true }, orderBy: { position: "asc" } })).map(view);
   }
 

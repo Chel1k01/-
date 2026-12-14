@@ -19,6 +19,7 @@ export const auditLabels = {
   PART_ORDER_SENT: "Заказ отправлен поставщику",
   PART_ORDER_RECEIVED: "Запчасти приняты",
   WORK_FINISHED: "Работы завершены",
+  WORK_STARTED: "Работы начаты",
   PAYMENT_RECORDED: "Оплата зафиксирована",
   BOOKING_CLOSED: "Заявка закрыта",
   CUSTOMER_IMPORT: "Импорт клиентов и автомобилей"

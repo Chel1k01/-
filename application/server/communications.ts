@@ -4,7 +4,7 @@ import {
 } from "@nestjs/common";
 import { Prisma, type NotificationKind, type Role } from "@prisma/client";
 import type { Request, Response } from "express";
-import { crmSectionsFor, currentAccount, db } from "./auth";
+import { accountCrmSections, currentAccount, db } from "./auth";
 import { checkCrmSection } from "./crm-access";
 import { parsePhotos } from "./estimates";
 
@@ -13,7 +13,7 @@ const hour = 60 * 60 * 1000;
 const inboxKinds: Record<Role, NotificationKind[]> = {
   CLIENT: ["CHAT", "STATUS", "RESCHEDULED", "REMINDER_DAY", "REMINDER_HOURS"],
   RECEPTIONIST: ["CHAT"],
-  MECHANIC: ["ASSIGNMENT", "UNASSIGNED", "RESCHEDULED"],
+  MECHANIC: ["ASSIGNMENT", "UNASSIGNED", "RESCHEDULED", "CHAT"],
   ADMIN: []
 };
 const moscowDay = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeZone: "Europe/Moscow" });
@@ -37,13 +37,17 @@ async function signedIn(request: Request) {
 
 async function chatAccess(bookingId: number, request: Request) {
   const account = await signedIn(request);
-  if (account.role !== "CLIENT" && account.role !== "RECEPTIONIST") {
-    throw new ForbiddenException("Чат доступен клиенту и мастеру-приёмщику.");
+  if (account.role === "ADMIN") {
+    throw new ForbiddenException("Чат доступен клиенту, приёмщику и назначенному механику.");
   }
-  if (account.role === "RECEPTIONIST") await checkCrmSection(account, "journal");
+  if (account.role !== "CLIENT") await checkCrmSection(account, "journal");
   const booking = await db.booking.findFirst({
-    where: { id: bookingId, ...(account.role === "CLIENT" ? { accountId: account.id } : {}) },
-    select: { id: true, accountId: true }
+    where: {
+      id: bookingId,
+      ...(account.role === "CLIENT" ? { accountId: account.id } : {}),
+      ...(account.role === "MECHANIC" ? { mechanicId: account.id, cancelledAt: null } : {})
+    },
+    select: { id: true, accountId: true, mechanicId: true }
   });
   if (!booking || !booking.accountId) throw new NotFoundException("Чат по заявке пока недоступен.");
   return { booking, account };
@@ -142,7 +146,10 @@ export class CommunicationsController {
         select: chatSelect
       });
       const recipients = account.role === "CLIENT"
-        ? await tx.account.findMany({ where: { roles: { has: "RECEPTIONIST" }, active: true }, select: { id: true } })
+        ? await tx.account.findMany({
+          where: { active: true, OR: [{ roles: { has: "RECEPTIONIST" } }, ...(booking.mechanicId
+            ? [{ id: booking.mechanicId, roles: { has: "MECHANIC" as const } }] : [])] }, select: { id: true }
+        })
         : [{ id: booking.accountId! }];
       if (recipients.length) {
         await tx.notification.createMany({
@@ -179,7 +186,7 @@ export class CommunicationsController {
   async notifications(@Req() request: Request, @Res({ passthrough: true }) response: Response, @Query("refresh") refresh: string | undefined) {
     response.setHeader("Cache-Control", "no-store");
     const account = await signedIn(request);
-    if (account.role !== "CLIENT" && !(await crmSectionsFor(account.role)).includes("journal")) return { entries: [], unread: 0 };
+    if (account.role !== "CLIENT" && !(await accountCrmSections(account)).includes("journal")) return { entries: [], unread: 0 };
     if (account.role === "CLIENT" && refresh !== "live") await syncReminders(account.id);
     const kinds = inboxKinds[account.role];
     if (!kinds.length) return { entries: [], unread: 0 };

@@ -38,3 +38,11 @@ export type ReviewComment = {
   text: string;
   createdAt: string;
 };
+
+export const publicReviewCommentMaxLength = 1000;
+
+export type PublicReviewThread = {
+  review: ServiceReview;
+  comments: ReviewComment[];
+  nextBefore: number | null;
+};

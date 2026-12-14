@@ -125,6 +125,11 @@ model Vehicle {
   vin        String?
   year       Int?
   mileage    Int?
+  color      String?
+  engine     String?
+  transmission String?
+  photo      Bytes?
+  photoMime  String?
   bookings   Booking[]
 
   @@unique([customerId, vin])
@@ -139,6 +144,7 @@ enum BookingStage {
   APPROVAL
   ESTIMATE_REJECTED
   WAITING_PARTS
+  WAITING_REPAIR
   IN_WORK
   READY
   PAID
@@ -328,6 +334,15 @@ model CrmRoleAccess {
   version  Int      @default(1)
 }
 
+model CrmCustomRole {
+  id        Int       @id @default(autoincrement())
+  name      String    @unique @db.VarChar(60)
+  base      Role
+  sections  String[]
+  version   Int       @default(1)
+  employees Account[]
+}
+
 enum AuditAction {
   LOGIN
   LOGIN_REJECTED
@@ -350,6 +365,7 @@ enum AuditAction {
   PAYMENT_RECORDED
   BOOKING_CLOSED
   CUSTOMER_IMPORT
+  WORK_STARTED
 }
 
 model AuditEvent {
@@ -387,6 +403,8 @@ model Account {
   contractNumber String?   @db.VarChar(120)
   contractStart  DateTime? @db.Date
   contractEnd    DateTime? @db.Date
+  crmCustomRoleId Int?
+  crmCustomRole   CrmCustomRole? @relation(fields: [crmCustomRoleId], references: [id], onDelete: SetNull)
   bookings    Booking[]
   createdBookings Booking[] @relation("BookingCreator")
   customer    Customer?
@@ -402,6 +420,7 @@ model Account {
   serviceReviews ServiceReview[]
   shopOrders ShopOrder[]
   serviceReviewComments ServiceReviewComment[]
+  publicServiceReviewComments PublicServiceReviewComment[]
 }
 
 enum NotificationKind {
@@ -494,6 +513,7 @@ model ServiceReview {
   status      ServiceReviewStatus @default(PENDING)
   createdAt   DateTime            @default(now())
   comments    ServiceReviewComment[]
+  publicComments PublicServiceReviewComment[]
 
   @@index([status, id])
   @@index([authorId])
@@ -506,6 +526,20 @@ model ServiceReviewComment {
   review     ServiceReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
   authorId   Int?
   author     Account?      @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  authorName String
+  text       String
+  createdAt  DateTime      @default(now())
+
+  @@index([reviewId, id])
+  @@index([authorId])
+}
+
+model PublicServiceReviewComment {
+  id         Int           @id @default(autoincrement())
+  reviewId   Int
+  review     ServiceReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  authorId   Int
+  author     Account       @relation(fields: [authorId], references: [id], onDelete: Cascade)
   authorName String
   text       String
   createdAt  DateTime      @default(now())

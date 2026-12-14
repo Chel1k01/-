@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type FormEvent, type PointerEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import type { Viewer } from "../shared/services";
-import type { ServiceReview, ServiceReviewFeed } from "../shared/service-reviews";
-import { api } from "./api";
+import { publicReviewCommentMaxLength, type PublicReviewThread, type ReviewComment, type ServiceReview, type ServiceReviewFeed } from "../shared/service-reviews";
+import { api, ApiError } from "./api";
 import { ReviewPage } from "./ReviewPage";
 import { pagesDemo, publicAsset } from "./pages-mode";
 import "./about-service.css";
@@ -71,7 +71,7 @@ function ServiceGallery({ reduced }: { reduced: boolean }) {
           <picture>
             {mobileSrc && <source media="(max-width: 740px)" srcSet={publicAsset(mobileSrc)} />}
             <img src={publicAsset(src)} alt={alt} width={index === 0 ? 1440 : 960} height={index === 0 ? 960 : 640}
-              loading="eager" decoding="async" fetchPriority={index === 0 ? "high" : "auto"} />
+              loading={index === 0 ? "eager" : "lazy"} decoding="async" fetchPriority={index === 0 ? "high" : "auto"} />
           </picture>
         </div>)}
         <div className="about-gallery-title">
@@ -119,37 +119,154 @@ function AnimatedClients({ value, reduced, showcase }: { value: number; reduced:
   </div>;
 }
 
-function ReviewCard({ review, current }: { review: ReviewSlide; current: boolean }) {
+function ReviewCard({ review, current, onOpen }: { review: ReviewSlide; current: boolean; onOpen: (review: ReviewSlide) => void }) {
   return <article className="about-review" aria-hidden={current ? undefined : true} inert={!current} data-current={current}>
     <div className="about-review-copy">
       <Stars rating={review.rating} />
-      {review.text.length > 250 ? <details className="about-review-more">
-        <summary>{review.text.slice(0, 185).replace(/\s+\S*$/, "")}… <span>Читать весь отзыв</span></summary>
-        <p className="about-review-text">{review.text}</p>
-      </details> : review.text && <p className="about-review-text">{review.text}</p>}
+      {review.text && <p className="about-review-text">{review.text}</p>}
       <div className="about-review-author">
         <strong>{review.authorName}</strong>
         <p>{review.serviceName} · <time dateTime={review.createdAt}>{reviewDate.format(new Date(review.createdAt))}</time></p>
       </div>
     </div>
-    {review.photoUrl && <a className="about-review-photo" href={review.photoUrl} target="_blank" rel="noreferrer">
-      <img src={review.photoUrl} alt={`Фото к отзыву об услуге «${review.serviceName}»`} loading="lazy" decoding="async" />
-    </a>}
+    {review.photoUrl && <div className="about-review-photo">
+      <img src={review.photoUrl} alt="" loading="lazy" decoding="async" draggable={false} />
+    </div>}
+    <button className="about-review-open" type="button" aria-label={`Открыть отзыв, автор ${review.authorName}, услуга «${review.serviceName}»`}
+      onClick={() => onOpen(review)}>Читать отзыв</button>
   </article>;
 }
 
-function ReviewCarousel({ reviews, visible, reduced }: {
-  reviews: ReviewSlide[]; visible: boolean; reduced: boolean
+function ReviewDialog({ initial, viewer, onClose }: { initial: ReviewSlide; viewer: Viewer | null; onClose: (hidden: boolean) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const submitting = useRef<AbortController | undefined>(undefined);
+  const [thread, setThread] = useState<PublicReviewThread>();
+  const [before, setBefore] = useState<number>();
+  const [retry, setRetry] = useState(0);
+  const [loading, setLoading] = useState(!pagesDemo);
+  const [sending, setSending] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [sendError, setSendError] = useState("");
+  const [sent, setSent] = useState(false);
+  const path = `service-reviews/${initial.id}`;
+  const review = thread?.review ?? initial;
+  const next = new URLSearchParams({ next: "/o-servise/#otzyvy" });
+
+  useLayoutEffect(() => {
+    const panel = dialog.current;
+    panel?.showModal();
+    return () => { if (panel?.open) panel.close(); };
+  }, []);
+
+  useEffect(() => () => submitting.current?.abort(), []);
+
+  useEffect(() => {
+    if (pagesDemo) return;
+    const request = new AbortController();
+    setLoading(true);
+    setLoadError("");
+    api<PublicReviewThread>(before ? `${path}?before=${before}` : path, { signal: request.signal })
+      .then(data => {
+        if (!request.signal.aborted) setThread(previous => ({ ...data,
+          comments: before ? [...(previous?.comments ?? []), ...data.comments] : data.comments
+        }));
+      })
+      .catch(problem => {
+        if (request.signal.aborted) return;
+        if (problem instanceof ApiError && problem.status === 404) setHidden(true);
+        else setLoadError(problem.message ?? "Не удалось загрузить комментарии.");
+      })
+      .finally(() => { if (!request.signal.aborted) setLoading(false); });
+    return () => request.abort();
+  }, [before, path, retry]);
+
+  function close() {
+    dialog.current?.close();
+    onClose(hidden);
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!viewer || sending || loading || hidden) return;
+    const form = event.currentTarget;
+    const text = String(new FormData(form).get("comment") ?? "").trim();
+    if (!text) { setSendError("Напишите комментарий."); return; }
+    const request = new AbortController();
+    submitting.current = request;
+    setSendError("");
+    setSent(false);
+    setSending(true);
+    try {
+      const comment = await api<ReviewComment>(`${path}/comments`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), signal: request.signal
+      });
+      if (request.signal.aborted) return;
+      setThread(previous => previous ? { ...previous, comments: [comment, ...previous.comments] } : undefined);
+      form.reset();
+      setSent(true);
+    } catch (problem) {
+      if (request.signal.aborted) return;
+      if (problem instanceof ApiError && problem.status === 404) setHidden(true);
+      else setSendError(problem instanceof Error ? problem.message : "Не удалось отправить комментарий.");
+    } finally {
+      if (!request.signal.aborted) setSending(false);
+    }
+  }
+
+  return <dialog className="about-review-modal" ref={dialog} aria-labelledby="about-review-modal-title"
+    onCancel={event => { event.preventDefault(); close(); }} onClick={event => { if (event.target === event.currentTarget) close(); }}>
+    <div className="about-review-modal-body">
+      <header className="about-review-modal-head">
+        <h2 id="about-review-modal-title">{hidden ? "Отзыв недоступен" : `Отзыв об услуге «${review.serviceName}»`}</h2>
+        <button type="button" onClick={close} autoFocus>Закрыть</button>
+      </header>
+      {hidden ? <p role="status">Этот отзыв больше не опубликован.</p> : <>
+        <div className="about-review-detail">
+          <Stars rating={review.rating} />
+          <p><strong>{review.authorName}</strong> · <time dateTime={review.createdAt}>{reviewDate.format(new Date(review.createdAt))}</time></p>
+          {review.text && <p className="about-review-text">{review.text}</p>}
+          {review.hasPhoto && initial.photoUrl && <img className="about-review-detail-photo" src={initial.photoUrl} alt={`Фото к отзыву об услуге «${review.serviceName}»`} />}
+        </div>
+        {!pagesDemo && <section className="about-review-thread" aria-labelledby="about-review-thread-title">
+          <h3 id="about-review-thread-title">Комментарии</h3>
+          {loading && <p role="status">Загружаем комментарии…</p>}
+          {loadError && <p role="alert">{loadError} <button type="button" onClick={() => setRetry(value => value + 1)}>Повторить</button></p>}
+          {thread && thread.comments.length === 0 && <p>Пока нет комментариев.</p>}
+          {!!thread?.comments.length && <ul className="about-review-comments">
+            {thread.comments.map(comment => <li key={comment.id}>
+              <p><strong>{comment.authorName}</strong> · <time dateTime={comment.createdAt}>{reviewDate.format(new Date(comment.createdAt))}</time></p>
+              <p className="about-review-text">{comment.text}</p>
+            </li>)}
+          </ul>}
+          {!!thread?.nextBefore && !loadError && <button type="button" disabled={loading || sending} onClick={() => setBefore(thread.nextBefore ?? undefined)}>Предыдущие комментарии</button>}
+          {viewer ? <form className="about-review-comment-form" onSubmit={submit}>
+            <label htmlFor="about-review-comment">Публичный комментарий</label>
+            <textarea id="about-review-comment" name="comment" required maxLength={publicReviewCommentMaxLength} rows={3} />
+            <button type="submit" disabled={loading || sending || !thread}>{sending ? "Публикуем…" : "Опубликовать"}</button>
+            {sent && <p role="status">Комментарий опубликован.</p>}
+            {sendError && <p role="alert">{sendError}</p>}
+          </form> : <p><Link to={`/vhod/?${next}`}>Войдите</Link>, чтобы оставить комментарий.</p>}
+        </section>}
+      </>}
+    </div>
+  </dialog>;
+}
+
+function ReviewCarousel({ reviews, visible, reduced, dialogOpen, onOpen }: {
+  reviews: ReviewSlide[]; visible: boolean; reduced: boolean; dialogOpen: boolean; onOpen: (review: ReviewSlide) => void;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
+  const gesture = useRef<{ id: number; x: number; y: number; active: boolean } | undefined>(undefined);
+  const suppressClick = useRef(false);
   const [capacity, setCapacity] = useState(1);
   const [{ start, motion }, setPosition] = useState({ start: 0, motion: 0 });
   const [paused, setPaused] = useState(false);
-  const [pointing, setPointing] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [drag, setDrag] = useState({ active: false, distance: 0 });
   const count = Math.min(capacity, reviews.length);
   const hasMore = reviews.length > count;
-  const rotating = hasMore && visible && !reduced && !paused && !pointing && !focused;
+  const rotating = hasMore && visible && !reduced && !paused && !focused && !drag.active && !dialogOpen;
   const index = ((start % reviews.length) + reviews.length) % reviews.length;
   const first = hasMore ? start - 1 : 0;
   const slides = Array.from({ length: count + (hasMore ? 2 : 0) }, (_, slot) => {
@@ -196,9 +313,39 @@ function ReviewCarousel({ reviews, visible, reduced }: {
     if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setFocused(false);
   }
 
+  function startDrag(event: PointerEvent<HTMLDivElement>) {
+    suppressClick.current = false;
+    if (!hasMore || !event.isPrimary || event.button !== 0) return;
+    gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, active: false };
+  }
+
+  function moveDrag(event: PointerEvent<HTMLDivElement>) {
+    const point = gesture.current;
+    if (!point || point.id !== event.pointerId) return;
+    const distance = event.clientX - point.x;
+    if (!point.active) {
+      if (Math.abs(distance) < 8 || Math.abs(distance) < Math.abs(event.clientY - point.y)) return;
+      point.active = true;
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    const step = event.currentTarget.clientWidth / count;
+    setDrag({ active: true, distance: motion ? 0 : Math.max(-step, Math.min(step, distance)) });
+  }
+
+  function endDrag(event: PointerEvent<HTMLDivElement>, cancelled = false) {
+    const point = gesture.current;
+    if (!point || point.id !== event.pointerId) return;
+    gesture.current = undefined;
+    if (!point.active) return;
+    suppressClick.current = true;
+    const distance = event.clientX - point.x;
+    const threshold = Math.min(64, event.currentTarget.clientWidth / count / 4);
+    setDrag({ active: false, distance: 0 });
+    if (!cancelled && Math.abs(distance) >= threshold) advance(distance < 0 ? 1 : -1);
+  }
+
   return <section className="about-carousel" aria-label="Отзывы клиентов" aria-roledescription="карусель"
-    onMouseEnter={() => setPointing(true)} onMouseLeave={() => setPointing(false)}
-    onFocus={() => setFocused(true)} onBlur={releaseFocus}>
+    onFocus={event => setFocused(event.target.matches(":focus-visible"))} onBlur={releaseFocus}>
     {hasMore && <div className="about-carousel-controls">
       <button type="button" onClick={() => advance(-1)} aria-label="Предыдущий отзыв" aria-disabled={Boolean(motion)}>Предыдущий</button>
       <p aria-live={rotating ? "off" : "polite"}>{index + 1} из {reviews.length}</p>
@@ -207,14 +354,22 @@ function ReviewCarousel({ reviews, visible, reduced }: {
         {paused ? "Возобновить показ" : "Пауза"}
       </button>}
     </div>}
-    <div className="about-carousel-window" role="group" aria-label="Лента отзывов" ref={viewport} data-columns={count}>
+    <div className="about-carousel-window" role="group" aria-label="Лента отзывов" ref={viewport} data-columns={count}
+      data-draggable={hasMore} data-dragging={drag.active}
+      onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag}
+      onPointerCancel={event => endDrag(event, true)} onLostPointerCapture={event => endDrag(event, true)}
+      onClickCapture={event => {
+        if (!suppressClick.current || event.detail === 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+      }}>
       <div className="about-carousel-track" data-moving={Boolean(motion) && hasMore}
-        style={{ "--about-review-columns": count, "--about-review-offset": hasMore ? 1 + motion : 0 } as CSSProperties}
+        style={{ "--about-review-columns": count, "--about-review-offset": hasMore ? 1 + motion : 0, "--about-review-drag": `${drag.distance}px` } as CSSProperties}
         onTransitionEnd={event => {
           if (motion && event.currentTarget === event.target && event.propertyName === "transform") settle(start, motion);
         }}>
         {slides.map(({ position, review, current }) =>
-          <ReviewCard key={position} review={review} current={current} />)}
+          <ReviewCard key={position} review={review} current={current} onOpen={onOpen} />)}
       </div>
     </div>
   </section>;
@@ -228,6 +383,7 @@ export function AboutService({ viewer }: { viewer: Viewer | null }) {
   const [reduced, setReduced] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [visible, setVisible] = useState(false);
   const [revealed, setRevealed] = useState(false);
+  const [selected, setSelected] = useState<ReviewSlide>();
   const reviewSection = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -284,10 +440,15 @@ export function AboutService({ viewer }: { viewer: Viewer | null }) {
         {error ? <div className="about-review-empty">
           <p role="alert">{error}</p>
           <button type="button" onClick={() => { setError(""); setRetry(current => current + 1); }}>Повторить загрузку</button>
-        </div> : reviews && (reviews.length ? <ReviewCarousel reviews={reviews} visible={visible} reduced={reduced} /> :
+        </div> : reviews && (reviews.length ? <ReviewCarousel reviews={reviews} visible={visible} reduced={reduced}
+          dialogOpen={Boolean(selected)} onOpen={setSelected} /> :
           <div className="about-review-empty"><p>Пока нет опубликованных отзывов.</p><a href="#ostavit-otzyv">Оставить отзыв</a></div>)}
       </div>
     </section>
+    {selected && <ReviewDialog key={selected.id} initial={selected} viewer={viewer} onClose={hidden => {
+      setSelected(undefined);
+      if (hidden) setRetry(current => current + 1);
+    }} />}
     {!pagesDemo && <ReviewPage key={viewer?.id ?? "guest"} viewer={viewer} embedded />}
   </div>;
 }

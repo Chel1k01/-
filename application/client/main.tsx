@@ -7,6 +7,7 @@ import { api, ApiError } from "./api";
 import { Estimates } from "./Estimates";
 import { Fulfillment, WorkOrder } from "./Fulfillment";
 import { Calendar, Reports } from "./Admin";
+import { MyBookings } from "./MyBookings";
 import { VehicleInstructions } from "./VehicleInstructions";
 import { BookingAnchor, BookingChat, Notifications } from "./Communications";
 import { carName, CustomerPicker, CustomersDirectory, Garage, ServiceHistory } from "./Customers";
@@ -49,7 +50,7 @@ function CatalogNotice({ entries, error }: PublicCatalog) {
 function Stage({ booking }: { booking: Booking }) {
   const classes = {
     NEW: "st-new", CONFIRMED: "st-ready", ASSIGNED: "st-agree", DIAGNOSIS: "st-work",
-    APPROVAL: "st-agree", ESTIMATE_REJECTED: "st-cancel", WAITING_PARTS: "st-wait", IN_WORK: "st-work",
+    APPROVAL: "st-agree", ESTIMATE_REJECTED: "st-cancel", WAITING_PARTS: "st-wait", WAITING_REPAIR: "st-wait", IN_WORK: "st-work",
     READY: "st-ready", PAID: "st-ready", CLOSED: "st-new"
   };
   return <span className={`st ${booking.cancelled ? "st-cancel" : classes[booking.stage]}`}>
@@ -193,68 +194,6 @@ function BookingForm({ viewer, catalog, manual = false }: { viewer: Viewer | nul
   </section>;
 }
 
-function Account({ viewer }: { viewer: Viewer | null }) {
-  const [bookings, setBookings] = useState<Booking[]>();
-  const [status, setStatus] = useState("");
-  const [pending, setPending] = useState<number>();
-  useEffect(() => {
-    const controller = new AbortController();
-    api<Booking[]>("bookings", { signal: controller.signal }).then(setBookings)
-      .catch(error => { if (!controller.signal.aborted) setStatus(error.message); });
-    const timer = window.setInterval(() => {
-      api<Booking[]>("bookings", { signal: controller.signal }).then(setBookings).catch(() => {});
-    }, 15_000);
-    return () => { controller.abort(); window.clearInterval(timer); };
-  }, []);
-
-  async function cancel(id: number, reason: string) {
-    setPending(id);
-    try {
-      await api(`bookings/${id}`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason }) });
-      setBookings(current => current?.map(booking => booking.id === id ? { ...booking, cancelled: true } : booking));
-      setStatus(`Заявка №${id} отменена.`);
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : "Не удалось отменить заявку.");
-    } finally {
-      setPending(undefined);
-    }
-  }
-
-  return <Info title="Мои заявки">
-    {viewer?.role === "CLIENT"
-      ? <p className="muted">Заявки вашей учётной записи. <Link to="/garazh/">Мои автомобили</Link></p>
-      : <p className="muted">Заявки текущего браузера. <Link to="/vhod/">Войдите</Link>, чтобы открывать их на других устройствах.</p>}
-    <p className="feedback" role="status">{status}</p>
-    <div aria-live="polite">{bookings?.filter(booking => booking.stage === "READY" && !booking.cancelled).map(booking =>
-      <p className="ready-notice" key={booking.id}>Автомобиль по заявке №{booking.id} готов к выдаче.</p>
-    )}</div>
-    <div id="requests">
-      {bookings?.length === 0 && <p>Здесь появится ваша первая запись.</p>}
-      {bookings?.map(booking => <article className="request" key={booking.id}>
-        <BookingAnchor id={booking.id} />
-        <div><h3>Заявка №{booking.id} · {booking.serviceName}</h3>
-          <p>{new Date(`${booking.day}T00:00:00`).toLocaleDateString("ru-RU")} · {booking.time} · {booking.car}</p>
-          <Stage booking={booking} />
-          {booking.vehicleId && <p><Link to={`/istoriya/${booking.vehicleId}/`}>История автомобиля</Link></p>}
-        </div>
-        {canCancel(booking) && Date.parse(`${booking.day}T${booking.time}:00+03:00`) > Date.now() &&
-          <CancelBooking pending={pending !== undefined} onCancel={reason => void cancel(booking.id, reason)} />}
-        <VisitChanges booking={booking} onChange={updated => {
-          setBookings(current => current?.map(item => item.id === updated.id ? updated : item));
-        }} />
-        <Estimates booking={booking} viewer={viewer} onStage={stage => {
-          setBookings(current => current?.map(item => item.id === booking.id ? { ...item, stage } : item));
-        }} />
-        <Fulfillment booking={booking} viewer={viewer} onStage={stage => {
-          setBookings(current => current?.map(item => item.id === booking.id ? { ...item, stage } : item));
-        }} />
-        {viewer?.role === "CLIENT" && <BookingChat id={booking.id} />}
-      </article>)}
-    </div>
-    <Link className="btn btn-primary" to="/zapis/">Новая запись</Link>
-  </Info>;
-}
-
 function SignIn({ setViewer }: { setViewer: (viewer: Viewer) => void }) {
   const [register, setRegister] = useState(false);
   const [pending, setPending] = useState(false);
@@ -264,7 +203,7 @@ function SignIn({ setViewer }: { setViewer: (viewer: Viewer) => void }) {
   const navigate = useNavigate();
   const [query] = useSearchParams();
   const next = query.get("next");
-  const returnPaths = ["/o-servise/#ostavit-otzyv", "/otzyv/", partsShopPath + "?view=garage", partsShopPath + "?view=orders"];
+  const returnPaths = ["/o-servise/#ostavit-otzyv", "/o-servise/#otzyvy", "/otzyv/", "/garazh/", partsShopPath + "?view=garage", partsShopPath + "?view=orders"];
   const clientDestination = next && returnPaths.includes(next) ? next : "/kabinet/";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -311,7 +250,7 @@ function SignIn({ setViewer }: { setViewer: (viewer: Viewer) => void }) {
   </section>;
 }
 
-type Assignment = Booking & { post: string | null; comment: string };
+type Assignment = Booking & { post: string | null; comment: string; chatAvailable: boolean };
 type Mechanic = NonNullable<JournalBooking["mechanic"]>;
 type JournalEntry = JournalBooking | Assignment;
 type JournalPage = { records: JournalEntry[]; nextCursor: number | null; selected: JournalEntry | null; laneTotals?: Record<string, number> };
@@ -532,7 +471,7 @@ function Journal({ viewer }: { viewer: Viewer | null }) {
 
   function renderDetails(entry: JournalEntry, viewer: Viewer) {
     const transitions = journalTransitions(entry, viewer.role).filter(item => viewer.role === "ADMIN" ?
-      item.action !== "assign" : ["confirm", "diagnose", "complete", "close"].includes(item.action));
+      item.action !== "assign" : ["confirm", "diagnose", "start", "complete", "close", "estimate"].includes(item.action));
     return <>
       <BookingAnchor id={entry.id} />
       <dl className="journal-facts">
@@ -568,7 +507,7 @@ function Journal({ viewer }: { viewer: Viewer | null }) {
         </form>}
       <Estimates booking={entry} viewer={viewer} onStage={stage => applyBookingChange({ id: entry.id, stage })} />
       <Fulfillment booking={entry} viewer={viewer} onStage={stage => applyBookingChange({ id: entry.id, stage })} />
-      {viewer.role === "RECEPTIONIST" && "chatAvailable" in entry && entry.chatAvailable && <BookingChat id={entry.id} />}
+      {(viewer.role === "RECEPTIONIST" || viewer.role === "MECHANIC") && entry.chatAvailable && <BookingChat id={entry.id} />}
     </>;
   }
 }
@@ -582,7 +521,7 @@ function WorkplaceNavigation({ viewer, open, onNavigate }: { viewer: Viewer; ope
     <nav aria-label="Разделы CRM">
       {Object.entries(crmGroups).map(([group, groupTitle]) => {
         const links = crmSectionIds.filter(id => crmSections[id].group === group && hasCrmSection(viewer, id));
-        const editRoles = group === "administration" && viewer.role === "ADMIN";
+        const editRoles = group === "administration" && viewer.role === "ADMIN" && !hasCrmSection(viewer, "staff");
         if (!links.length && !editRoles) return null;
         const labelId = `workplace-nav-${group}`;
         return <div className="workplace-nav-group" role="group" aria-labelledby={labelId} key={group}>
@@ -606,6 +545,7 @@ function App() {
   const [query] = useSearchParams();
   const navigate = useNavigate();
   const workplaceMenu = useRef<HTMLButtonElement>(null);
+  const workplaceContent = useRef<HTMLDivElement>(null);
   const [workplaceMenuOpen, setWorkplaceMenuOpen] = useState(false);
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [authStatus, setAuthStatus] = useState("");
@@ -646,7 +586,10 @@ function App() {
   useEffect(() => {
     const sameJournal = previousPath.current === pathname && pathname.replace(/\/$/, "") === "/zhurnal";
     previousPath.current = pathname;
-    if (!hash && !sameJournal) window.scrollTo(0, 0);
+    if (!hash && !sameJournal) {
+      window.scrollTo(0, 0);
+      workplaceContent.current?.scrollTo(0, 0);
+    }
   }, [pathname, hash]);
   useEffect(() => {
     if (!["", "/uslugi", "/zapis", "/ruchnaya-zapis"].includes(pathname.replace(/\/$/, ""))) return;
@@ -699,7 +642,7 @@ function App() {
       <div className="workplace-role">
         {workplace.roles.includes("ADMIN") ?
           <RoleSwitcher key={`${sessionKey}:${pathname}`} viewer={workplace} onSwitch={switchRole} /> :
-          roleLabels[workplace.role]}
+          workplace.customRoleName ?? roleLabels[workplace.role]}
       </div>
       <div className="right">
         <button className="auth-logout" onClick={() => void logout()}>Выйти</button>
@@ -708,7 +651,7 @@ function App() {
     </header> : <CustomerHeader viewer={viewer} onLogout={() => void logout()} />}
     <main className={workplace ? "workplace" : undefined}>
       {workplace && <WorkplaceNavigation viewer={workplace} open={workplaceMenuOpen} onNavigate={() => setWorkplaceMenuOpen(false)} />}
-      <div className={workplace ? "workplace-content" : "public-content public-content--garage"}>
+      <div ref={workplaceContent} className={workplace ? "workplace-content" : "public-content public-content--garage"}>
       {authStatus && <p className="info feedback" role="status">{authStatus}</p>}
       {blockedSection ? <Info title={crmSections[blockedSection].title}><p>Раздел недоступен для этой роли.</p></Info> : <Routes>
         <Route path="/" element={<GarageHome {...catalog} viewer={viewer} />} />
@@ -716,7 +659,7 @@ function App() {
         <Route path="/ceny/" element={<Navigate to={{ pathname: "/uslugi/", hash, search }} replace />} />
         <Route path="/zapis/" element={<BookingForm key={`${viewer?.id ?? "guest"}:${query.get("day") ?? ""}:${query.get("time") ?? ""}`} viewer={viewer} catalog={catalog} />} />
         <Route path="/ruchnaya-zapis/" element={<BookingForm key={`manual-${viewer?.id ?? "guest"}`} viewer={viewer} catalog={catalog} manual />} />
-        <Route path="/kabinet/" element={<Account key={viewer?.id ?? "guest"} viewer={viewer} />} />
+        <Route path="/kabinet/" element={<MyBookings key={viewer?.id ?? "guest"} viewer={viewer} />} />
         <Route path="/garazh/" element={<Garage key={viewer?.id ?? "guest"} viewer={viewer} />} />
         <Route path="/klienty/" element={<CustomersDirectory key={viewer?.id ?? "guest"} viewer={viewer} />} />
         <Route path="/istoriya/:id/" element={<ServiceHistory />} />

@@ -68,7 +68,8 @@ export interface ServicePostCalendar extends ServicePost {
 }
 export const stages = {
   NEW: "Новая", CONFIRMED: "Подтверждена", ASSIGNED: "Назначена", DIAGNOSIS: "Диагностика",
-  APPROVAL: "На согласовании", ESTIMATE_REJECTED: "Смета отклонена", WAITING_PARTS: "Ожидает запчасти", IN_WORK: "В работе",
+  APPROVAL: "На согласовании", ESTIMATE_REJECTED: "Смета отклонена", WAITING_PARTS: "Ожидает запчасти",
+  WAITING_REPAIR: "Ожидает ремонта", IN_WORK: "В работе",
   READY: "Готова", PAID: "Оплачена", CLOSED: "Закрыта"
 };
 
@@ -213,6 +214,7 @@ export interface Viewer {
   role: Role;
   roles: Role[];
   crmSections?: CrmSectionId[];
+  customRoleName?: string;
   adminTotpRequired?: boolean;
 }
 
@@ -228,6 +230,7 @@ export interface StaffAccount {
   contractNumber: string | null;
   contractStart: string | null;
   contractEnd: string | null;
+  crmCustomRoleId: number | null;
 }
 
 export interface ChatMessage {

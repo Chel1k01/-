@@ -125,7 +125,6 @@ export class EstimatesController {
   @Post("estimates")
   async submit(@Param("id", ParseIntPipe) id: number, @Body() body: Record<string, unknown>, @Req() request: Request) {
     const account = await requireCrmSection(request, "journal");
-    if (account.role !== "ADMIN" && account.role !== "RECEPTIONIST") throw new ForbiddenException();
     const input = parseItems(body?.items);
     const photos = parsePhotos(body?.photos);
     const diagnosis = typeof body?.diagnosis === "string" ? body.diagnosis.trim() : "";
@@ -133,9 +132,11 @@ export class EstimatesController {
     return db.$transaction(async tx => {
       const booking = await lockBooking(tx, id);
       if (!booking) throw new NotFoundException("Заявка не найдена.");
+      if (account.role === "MECHANIC" && booking.mechanicId !== account.id) throw new NotFoundException("Заявка не найдена.");
       if (booking.cancelledAt || !allowedSubmitStages.some(stage => stage === booking.stage)) {
         throw new ConflictException("Сейчас по этой заявке нельзя отправить смету.");
       }
+      if (account.role === "MECHANIC" && booking.stage === "IN_WORK") throw new ForbiddenException("Дополнительные работы согласует приёмщик.");
       if (!booking.diagnosis && !diagnosis) throw new BadRequestException("Укажите результаты диагностики.");
       const items = await estimateItems(tx, input);
       const approved = await tx.estimateItem.findMany({
@@ -210,7 +211,7 @@ export class EstimatesController {
         });
       }
       const stage = approved.some(item => item.kind === "PART") ? "WAITING_PARTS"
-        : approved.length || estimate.additional ? "IN_WORK" : "ESTIMATE_REJECTED";
+        : estimate.additional ? "IN_WORK" : approved.length ? "WAITING_REPAIR" : "ESTIMATE_REJECTED";
       await tx.estimate.update({ where: { id: estimateId }, data: { resolvedAt: now } });
       await tx.booking.update({ where: { id }, data: { stage } });
       await recordAudit(tx, account, "ESTIMATE_DECIDED", {

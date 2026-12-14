@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { hasCrmSection } from "../shared/crm-access";
+import type { GarageCustomer, GarageVehicle } from "../shared/garage";
 import { shopStatuses } from "../shared/parts-shop";
 import { stages, type CustomerCard, type CustomerDirectoryDetail, type CustomerDirectoryPage, type DirectoryVehicle, type VehicleCard, type VehicleHistory, type Viewer } from "../shared/services";
 import { api } from "./api";
+import { GarageVehicles } from "./GarageVehicles";
 import { rubles } from "./money";
 import "./customers-crm.css";
 
@@ -118,21 +120,35 @@ function CustomerPanel({ customer, viewer, onChange, vehicleStats }: {
 }
 
 export function Garage({ viewer }: { viewer: Viewer | null }) {
-  const [customer, setCustomer] = useState<CustomerCard>();
+  const [customer, setCustomer] = useState<GarageCustomer>();
   const [error, setError] = useState("");
   const allowed = viewer?.role === "CLIENT";
   useEffect(() => {
     if (!allowed) return;
     const controller = new AbortController();
-    api<CustomerCard>("customers/me", { signal: controller.signal }).then(setCustomer)
+    api<GarageCustomer>("customers/me", { signal: controller.signal }).then(setCustomer)
       .catch(error => { if (!controller.signal.aborted) setError(error.message); });
     return () => controller.abort();
   }, [allowed]);
-  return <section className="page info"><h1>Мои автомобили</h1>
-    {!allowed && <p><Link to="/vhod/">Войдите</Link> как клиент, чтобы открыть карточку.</p>}
+  function saveVehicle(vehicle: GarageVehicle) {
+    setCustomer(current => {
+      if (!current) return current;
+      const vehicles = current.vehicles.some(car => car.id === vehicle.id)
+        ? current.vehicles.map(car => car.id === vehicle.id ? vehicle : car)
+        : [...current.vehicles, vehicle];
+      return { ...current, vehicles };
+    });
+  }
+  return <section className="page info garage-vehicles-page"><h1>Мой гараж</h1>
+    {!allowed && <p><Link to="/vhod/?next=%2Fgarazh%2F">Войдите</Link> как клиент, чтобы открыть гараж.</p>}
     {allowed && !customer && !error && <p>Загрузка карточки…</p>}
     <p className="feedback" role="status">{error}</p>
-    {viewer && customer && <CustomerPanel customer={customer} viewer={viewer} onChange={setCustomer} />}
+    {allowed && customer && <>
+      <GarageVehicles customerId={customer.id} vehicles={customer.vehicles} onSaved={saveVehicle} />
+      <details className="garage-profile"><summary>Контакты клиента</summary>
+        <CustomerForm customer={customer} onSave={({ name, phone }) => setCustomer(current => current ? { ...current, name, phone } : current)} />
+      </details>
+    </>}
   </section>;
 }
 
@@ -261,7 +277,7 @@ export function CustomersDirectory({ viewer }: { viewer: Viewer | null }) {
   const reload = () => setRevision(current => current + 1);
 
   return <section className="journal customers-crm" aria-labelledby="customers-crm-title">
-    <header className="journal-title"><h1 id="customers-crm-title">Клиенты и автомобили</h1></header>
+    <header className="journal-title"><h1 id="customers-crm-title">Клиенты</h1></header>
     {!allowed && <p>Справочник доступен администратору и приёмщику.</p>}
     {allowed && viewer && <>
       <div className="customers-crm-toolbar">

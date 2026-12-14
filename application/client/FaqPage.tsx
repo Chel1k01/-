@@ -4,6 +4,7 @@ import { Link, useLocation } from "react-router-dom";
 import { questionLimits } from "../shared/questions";
 import { api } from "./api";
 import { pagesDemo } from "./pages-mode";
+import { publicAddress, serviceMapEmbed, serviceRoute } from "./public-contact";
 import "./faq-page.css";
 
 const faq = [
@@ -78,12 +79,6 @@ const faq = [
     link: ["/avtozapchasti/?view=orders", "Открыть мои заказы"]
   }
 ] as const;
-
-const moscowMap = "https://www.openstreetmap.org/export/embed.html?bbox=37.40%2C55.63%2C37.86%2C55.88&layer=mapnik";
-const address = import.meta.env.VITE_SERVICE_ADDRESS?.trim();
-const embed = import.meta.env.VITE_SERVICE_MAP_EMBED_URL?.trim();
-const mapSrc = embed && /^https:\/\/(?:www\.openstreetmap\.org\/export\/embed\.html\?|yandex\.ru\/map-widget\/)/i.test(embed) ? embed : moscowMap;
-const mapHref = address ? `https://yandex.ru/maps/?text=${encodeURIComponent(address)}` : "https://www.openstreetmap.org/#map=11/55.752/37.620";
 
 function QuestionForm() {
   const [pending, setPending] = useState(false);
@@ -172,11 +167,11 @@ export function FaqPage() {
       <div className="faq-map-head">
         <div>
           <h2 id="faq-map-title">Как нас найти?</h2>
-          <p>{address ? address : "Автосервис находится в Москве. Точный адрес уточнит мастер-приёмщик при подтверждении визита."}</p>
+          <p>{publicAddress}</p>
         </div>
-        <a className="faq-action" href={mapHref} target="_blank" rel="noreferrer">{address ? "Проложить маршрут" : "Открыть карту Москвы"}</a>
+        <a className="faq-action" href={serviceRoute} target="_blank" rel="noreferrer">Проложить маршрут в Яндекс Картах</a>
       </div>
-      <iframe src={mapSrc} title={address && mapSrc !== moscowMap ? "Интерактивная карта проезда" : "Интерактивная карта Москвы"} loading="lazy" referrerPolicy="no-referrer" />
+      <iframe src={serviceMapEmbed} title="Яндекс Карты, адрес автосервиса" loading="lazy" referrerPolicy="no-referrer" />
     </section>
   </section>;
 }

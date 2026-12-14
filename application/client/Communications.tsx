@@ -75,13 +75,14 @@ function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]) {
   return [...new Map([...current, ...incoming].map(message => [message.id, message])).values()].sort((a, b) => a.id - b.id);
 }
 
-export function BookingChat({ id }: { id: number }) {
+export function BookingChat({ id, embedded = false }: { id: number; embedded?: boolean }) {
   const { hash } = useLocation();
   const panel = useRef<HTMLDetailsElement>(null);
   const list = useRef<HTMLOListElement>(null);
   const readThrough = useRef(0);
   const loadedHistory = useRef(false);
-  const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const open = embedded || expanded;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [hasOlder, setHasOlder] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -170,8 +171,7 @@ export function BookingChat({ id }: { id: number }) {
     }
   }
 
-  return <details className="request-details booking-chat" id={target} ref={panel} onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>Чат по заявке</summary>
+  const content = <>
     {loadError && <p className="feedback" role="status">{loadError}</p>}
     {!loaded && open && !loadError && <p>Загрузка сообщений…</p>}
     {loaded && !messages.length && <p className="muted">Сообщений пока нет.</p>}
@@ -192,6 +192,12 @@ export function BookingChat({ id }: { id: number }) {
       <button className="btn btn-primary" disabled={sending || !loaded}>Отправить сообщение</button>
       {sendError && <p className="feedback" role="status">{sendError}</p>}
     </form>
+  </>;
+
+  if (embedded) return <div className="booking-chat booking-chat--embedded" id={target}>{content}</div>;
+  return <details className="request-details booking-chat" id={target} ref={panel} onToggle={event => setExpanded(event.currentTarget.open)}>
+    <summary>Чат по заявке</summary>
+    {content}
   </details>;
 }
 
@@ -214,13 +220,31 @@ function notificationText(entry: NotificationEntry) {
 
 type Inbox = { entries: NotificationEntry[]; unread: number };
 
-export function Notifications({ role, iconOnly = false }: { role: Viewer["role"]; iconOnly?: boolean }) {
+export function Notifications({ role, iconOnly = false, onOpen }: { role: Viewer["role"]; iconOnly?: boolean; onOpen?: () => void }) {
   const [inbox, setInbox] = useState<Inbox>();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const menu = useRef<HTMLDetailsElement>(null);
   const newest = inbox?.entries[0]?.id;
   const unread = inbox?.unread ?? 0;
+
+  useEffect(() => {
+    if (!onOpen) return;
+    const dismiss = (event: PointerEvent) => {
+      if (menu.current?.open && event.target instanceof Node && !menu.current.contains(event.target)) menu.current.open = false;
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !menu.current?.open) return;
+      menu.current.open = false;
+      menu.current.querySelector("summary")?.focus({ preventScroll: true });
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [onOpen]);
 
   useEffect(() => {
     let initial = true;
@@ -251,7 +275,7 @@ export function Notifications({ role, iconOnly = false }: { role: Viewer["role"]
 
   const label = unread ? `Уведомления, непрочитанных: ${unread}` : "Уведомления";
   return <details className={iconOnly ? "notifications-menu notifications-menu--icon" : "notifications-menu"} ref={menu}
-    onToggle={event => { if (event.currentTarget.open) notifyChanged(); }}>
+    onToggle={event => { if (event.currentTarget.open) { onOpen?.(); notifyChanged(); } }}>
     <summary aria-label={iconOnly ? label : undefined} title={iconOnly ? label : undefined}>
       {iconOnly ? <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

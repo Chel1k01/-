@@ -5,12 +5,15 @@ import {
 import { Prisma, type Account } from "@prisma/client";
 import type { Request, Response } from "express";
 import { Workbook } from "exceljs";
+import { garageTransmissions, type GarageVehicle } from "../shared/garage";
 import { shopStatuses, type ShopFitStatus } from "../shared/parts-shop";
 import { bookingServiceName, stages, type CustomerDirectoryDetail, type CustomerDirectoryPage, type DirectoryCustomer } from "../shared/services";
-import { crmSectionsFor, currentAccount, db } from "./auth";
+import { accountCrmSections, currentAccount, db } from "./auth";
 import { checkCrmSection, requireCrmSection } from "./crm-access";
+import { parsePhotos } from "./estimates";
 
 export const vehicleFields = { id: true, make: true, model: true, plate: true, vin: true, mileage: true } as const;
+const garageVehicleFields = { ...vehicleFields, year: true, color: true, engine: true, transmission: true, photoMime: true } as const;
 export const customerFields = {
   id: true, name: true, phone: true, vehicles: { select: vehicleFields, orderBy: { id: "asc" } }
 } satisfies Prisma.CustomerSelect;
@@ -184,6 +187,38 @@ export function vehicleInput(body: Record<string, unknown> | undefined) {
   return { make, model, plate: plate || null, vin: vin || null, mileage };
 }
 
+function garageVehicleInput(body: Record<string, unknown> | undefined, account: Account) {
+  const optionalText = (value: unknown, label: string) => {
+    if (value === undefined || value === null) return value;
+    if (typeof value !== "string" || value.trim().length > 60 || value.includes("\0")) {
+      throw new BadRequestException(`Проверьте поле «${label}».`);
+    }
+    return value.trim() || null;
+  };
+  const year = body?.year;
+  const transmission = body?.transmission;
+  if (year != null && (typeof year !== "number" || !Number.isInteger(year) || year < 1980 || year > new Date().getUTCFullYear() + 1)) {
+    throw new BadRequestException("Проверьте год выпуска.");
+  }
+  if (transmission != null && (typeof transmission !== "string" || !Object.hasOwn(garageTransmissions, transmission))) {
+    throw new BadRequestException("Выберите коробку передач.");
+  }
+  const rawPhoto = body?.photo;
+  if (rawPhoto !== undefined && account.role !== "CLIENT") {
+    throw new ForbiddenException("Фотографию автомобиля может менять его владелец.");
+  }
+  const [photo] = parsePhotos(rawPhoto == null ? undefined : [rawPhoto]);
+  return {
+    year, transmission, color: optionalText(body?.color, "Цвет"), engine: optionalText(body?.engine, "Двигатель"),
+    photo: photo ? new Uint8Array(photo.content) : rawPhoto === null ? null : undefined,
+    photoMime: photo?.mime ?? (rawPhoto === null ? null : undefined)
+  };
+}
+
+function garageVehicleView({ photoMime, ...vehicle }: Prisma.VehicleGetPayload<{ select: typeof garageVehicleFields }>): GarageVehicle {
+  return { ...vehicle, hasPhoto: photoMime !== null };
+}
+
 function vehicleConflict(error: unknown): never {
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
     throw new ConflictException("Автомобиль с таким VIN или госномером уже есть в карточке.");
@@ -204,9 +239,11 @@ export class CustomersController {
   async mine(@Req() request: Request) {
     const account = await signedIn(request);
     if (account.role !== "CLIENT") throw new ForbiddenException();
-    const customer = await db.customer.findUnique({ where: { accountId: account.id }, select: customerFields });
+    const customer = await db.customer.findUnique({ where: { accountId: account.id }, select: {
+      ...customerFields, vehicles: { select: garageVehicleFields, orderBy: { id: "asc" } }
+    } });
     if (!customer) throw new NotFoundException("Карточка клиента не найдена.");
-    return customer;
+    return { ...customer, vehicles: customer.vehicles.map(garageVehicleView) };
   }
 
   @Get("customers")
@@ -284,12 +321,13 @@ export class CustomersController {
 
   @Post("customers/:id/vehicles")
   async addVehicle(@Param("id", ParseIntPipe) id: number, @Body() body: Record<string, unknown>, @Req() request: Request) {
-    await checkCustomer(id, await signedIn(request));
-    const data = vehicleInput(body);
+    const account = await signedIn(request);
+    await checkCustomer(id, account);
+    const data = { ...vehicleInput(body), ...garageVehicleInput(body, account) };
     try {
       return await db.$transaction(async tx => {
         await lockDirectory(tx);
-        return tx.vehicle.create({ data: { ...data, customerId: id }, select: vehicleFields });
+        return garageVehicleView(await tx.vehicle.create({ data: { ...data, customerId: id }, select: garageVehicleFields }));
       });
     } catch (error) {
       vehicleConflict(error);
@@ -301,24 +339,37 @@ export class CustomersController {
     const account = await signedIn(request);
     if (account.role !== "CLIENT") await checkCrmSection(account, "customers");
     const where = { id, ...(account.role === "CLIENT" ? { customer: { accountId: account.id } } : {}) };
-    const data = vehicleInput(body);
+    const data = { ...vehicleInput(body), ...garageVehicleInput(body, account) };
     try {
       return await db.$transaction(async tx => {
         await lockDirectory(tx);
         const changed = await tx.vehicle.updateMany({ where, data });
         if (!changed.count) throw new NotFoundException("Автомобиль не найден.");
-        return tx.vehicle.findUniqueOrThrow({ where: { id }, select: vehicleFields });
+        return garageVehicleView(await tx.vehicle.findUniqueOrThrow({ where, select: garageVehicleFields }));
       });
     } catch (error) {
       vehicleConflict(error);
     }
   }
 
+  @Get("vehicles/:id/photo")
+  @Header("Cache-Control", "private, no-store")
+  @Header("X-Content-Type-Options", "nosniff")
+  async vehiclePhoto(@Param("id", ParseIntPipe) id: number, @Req() request: Request, @Res() response: Response) {
+    const account = await signedIn(request);
+    if (account.role !== "CLIENT") throw new ForbiddenException();
+    const vehicle = await db.vehicle.findFirst({
+      where: { id, customer: { accountId: account.id } }, select: { photoMime: true, photo: true }
+    });
+    if (!vehicle?.photo || !vehicle.photoMime) throw new NotFoundException("Фотография не найдена.");
+    response.type(vehicle.photoMime).send(Buffer.from(vehicle.photo));
+  }
+
   @Get("vehicles/:id/history")
   @Header("Cache-Control", "no-store")
   async history(@Param("id", ParseIntPipe) id: number, @Req() request: Request) {
     const account = await signedIn(request);
-    const sections = account.role === "CLIENT" ? [] : await crmSectionsFor(account.role);
+    const sections = await accountCrmSections(account);
     if (account.role !== "CLIENT" && !sections.includes("customers") && !sections.includes("journal")) {
       throw new ForbiddenException("История автомобиля недоступна для вашей роли.");
     }

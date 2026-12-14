@@ -216,7 +216,8 @@ export function Estimates({ booking, viewer, onStage }: {
       return <a key={photo.id} href={url} target="_blank" rel="noreferrer"><img src={url} alt={`Фото диагностики ${index + 1}`} loading="lazy" /></a>;
     })}</div>}
     {details?.estimates.map(estimate => <EstimateCard key={estimate.id} estimate={estimate} booking={booking} viewer={viewer} onStage={update} />)}
-    {details && !booking.cancelled && (viewer?.role === "RECEPTIONIST" || viewer?.role === "ADMIN") && eligible.includes(booking.stage) &&
+    {details && !booking.cancelled && viewer && viewer.role !== "CLIENT" && eligible.includes(booking.stage) &&
+      (viewer.role !== "MECHANIC" || booking.stage !== "IN_WORK") &&
       <Editor booking={booking} details={details} onStage={update} />}
   </details>;
 }

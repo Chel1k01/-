@@ -62,7 +62,7 @@ function selectedBooking(value: unknown) {
 }
 
 function assignmentView(record: Prisma.BookingGetPayload<{ include: typeof assignmentInclude }>) {
-  return { ...bookingView(record), post: record.servicePost?.name ?? null, comment: record.comment };
+  return { ...bookingView(record), post: record.servicePost?.name ?? null, comment: record.comment, chatAvailable: record.accountId !== null };
 }
 
 function journalView(record: Prisma.BookingGetPayload<{ include: typeof journalInclude }>): JournalBooking {
@@ -518,6 +518,13 @@ class BookingsController {
         data = { stage: "DIAGNOSIS" };
         action = "DIAGNOSIS_STARTED";
         break;
+      case "start":
+        if (account.role !== "MECHANIC" && account.role !== "ADMIN") throw new ForbiddenException();
+        where.mechanicId = account.role === "MECHANIC" ? account.id : { not: null };
+        where.stage = "WAITING_REPAIR";
+        data = { stage: "IN_WORK" };
+        action = "WORK_STARTED";
+        break;
       case "complete":
         if (account.role !== "MECHANIC" && account.role !== "ADMIN") throw new ForbiddenException();
         if (account.role === "MECHANIC") where.mechanicId = account.id;
@@ -750,7 +757,8 @@ export async function run() {
   const importFile = express.raw({ type: importMime, limit: importMaxBytes, inflate: false });
   app.use((request: Request, response: Response, next: () => void) => {
     const fileUpload = request.method === "POST" && /^\/api\/customer-import\/?$/.test(request.path);
-    const withPhotos = request.method === "POST" && /^\/api\/(?:bookings\/\d+\/(?:estimates|chat)|service-reviews)\/?$/.test(request.path);
+    const withPhotos = (request.method === "POST" && /^\/api\/(?:bookings\/\d+\/(?:estimates|chat)|service-reviews|customers\/\d+\/vehicles)\/?$/.test(request.path))
+      || (request.method === "PATCH" && /^\/api\/vehicles\/\d+\/?$/.test(request.path));
     const parse = fileUpload ? importFile : withPhotos ? attachmentJson : standardJson;
     parse(request, response, next);
   });

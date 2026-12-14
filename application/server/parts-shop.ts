@@ -10,7 +10,7 @@ import {
   type ShopAdmin, type ShopCatalog, type ShopCategory, type ShopFit, type ShopFitStatus,
   type ShopMake, type ShopOrder, type ShopPart, type ShopPartDetails, type ShopStatus, type ShopSupplier, type ShopVehicle, type ShopVinLookup
 } from "../shared/parts-shop";
-import { crmSectionsFor, currentAccount, db, guestToken } from "./auth";
+import { accountCrmSections, currentAccount, db, guestToken } from "./auth";
 import { requireCrmSection } from "./crm-access";
 import { normalizedPhone } from "./customers";
 import { catalogModels, catalogPage } from "./shop-catalog-query";
@@ -470,7 +470,7 @@ export class PartsShopController {
     const account = await currentAccount(request);
     if (!account || account.role === "CLIENT") throw new ForbiddenException("Войдите под учётной записью сотрудника.");
     if (query.section !== undefined && !isShopDirectory(query.section)) throw new BadRequestException("Выберите справочник магазина.");
-    const allowed = await crmSectionsFor(account.role);
+    const allowed = await accountCrmSections(account);
     const requested = query.section === undefined ? Object.values(shopDirectories) : [shopDirectories[query.section]];
     const scope = requested.filter(section => allowed.includes(section));
     if (!scope.length) throw new ForbiddenException("Доступ к разделу отключён для вашей роли.");

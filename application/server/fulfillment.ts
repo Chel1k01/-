@@ -216,8 +216,8 @@ export class FulfillmentController {
           where: { ...agreed(id), kind: "PART", OR: [{ partOrderId: null }, { partOrder: { stage: { not: "RECEIVED" } } }] }
         });
         if (!unreceived) {
-          await tx.booking.update({ where: { id }, data: { stage: "IN_WORK" } });
-          return { stage: "IN_WORK" };
+          await tx.booking.update({ where: { id }, data: { stage: "WAITING_REPAIR" } });
+          return { stage: "WAITING_REPAIR" };
         }
       }
       return { stage: "WAITING_PARTS" };

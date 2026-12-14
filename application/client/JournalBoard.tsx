@@ -5,7 +5,7 @@ import { api } from "./api";
 import { JournalResults, journalDate, journalStage, journalStages, type JournalFilters, type JournalRow, type JournalStage } from "./JournalWorkspace";
 
 export type StageTransition = {
-  action: "confirm" | "assign" | "diagnose" | "complete" | "close" | "cancel" | "pay" | "estimate" | "parts" | "decision";
+  action: "confirm" | "assign" | "diagnose" | "start" | "complete" | "close" | "cancel" | "pay" | "estimate" | "parts" | "decision";
   stage: JournalStage;
   otherStages?: readonly JournalStage[];
   label: string;
@@ -17,11 +17,14 @@ const transitions: Partial<Record<Role, Partial<Record<Booking["stage"], StageTr
     DIAGNOSIS: { action: "estimate", stage: "APPROVAL", label: "Подготовить смету" },
     ESTIMATE_REJECTED: { action: "estimate", stage: "APPROVAL", label: "Подготовить новую смету" },
     IN_WORK: { action: "estimate", stage: "APPROVAL", label: "Согласовать допработы" },
-    WAITING_PARTS: { action: "parts", stage: "IN_WORK", label: "Принять запчасти" },
+    WAITING_PARTS: { action: "parts", stage: "WAITING_REPAIR", label: "Принять запчасти" },
     READY: { action: "pay", stage: "PAID", label: "Зафиксировать оплату" }
   },
   MECHANIC: {
     ASSIGNED: { action: "diagnose", stage: "DIAGNOSIS", label: "Начать диагностику" },
+    DIAGNOSIS: { action: "estimate", stage: "APPROVAL", label: "Завершить диагностику и составить смету" },
+    ESTIMATE_REJECTED: { action: "estimate", stage: "APPROVAL", label: "Подготовить новую смету" },
+    WAITING_REPAIR: { action: "start", stage: "IN_WORK", label: "Начать ремонт" },
     IN_WORK: { action: "complete", stage: "READY", label: "Отметить готовность" }
   },
   ADMIN: {
@@ -37,14 +40,15 @@ export function journalTransitions(entry: JournalRow, role: Role): StageTransiti
     const transition = transitions[source]?.[entry.stage];
     return transition ? [transition] : [];
   });
+  const distinct = available.filter((item, index) => available.findIndex(candidate => candidate.action === item.action) === index);
   if (role === "ADMIN" && entry.stage === "APPROVAL") {
-    available.push({ action: "decision", stage: "IN_WORK", otherStages: ["WAITING_PARTS", "ESTIMATE_REJECTED"], label: "Записать решение клиента" });
+    distinct.push({ action: "decision", stage: "WAITING_REPAIR", otherStages: ["WAITING_PARTS", "ESTIMATE_REJECTED", "IN_WORK"], label: "Записать решение клиента" });
   }
   if ((role === "ADMIN" || role === "RECEPTIONIST") && entry.cancellable !== false &&
       !["IN_WORK", "READY", "PAID", "CLOSED"].includes(entry.stage)) {
-    available.push({ action: "cancel", stage: "CANCELLED", label: "Отменить запись" });
+    distinct.push({ action: "cancel", stage: "CANCELLED", label: "Отменить запись" });
   }
-  return available;
+  return distinct;
 }
 
 function findTransition(entry: JournalRow, role: Role, stage: string | undefined) {
@@ -150,7 +154,8 @@ export function JournalBoard({ entries, search, selectedId, role, filters, laneT
   const totalFor = (stage: JournalStage) => laneTotals?.[stage] ?? lanes.get(stage)?.length ?? 0;
   const visible = stageOrder.filter(stage => (stage !== "CANCELLED" || role !== "MECHANIC") &&
     (allColumns || lanes.has(stage) || destinations.has(stage) || stage === filters.stage ||
-      (!filters.stage && (stage === "IN_WORK" || !entries.length && stage === initialColumn[role]))));
+      (!filters.stage && (stage === "IN_WORK" || !entries.length && stage === initialColumn[role] ||
+        role === "MECHANIC" && ["APPROVAL", "WAITING_PARTS", "WAITING_REPAIR", "READY"].includes(stage)))));
 
   function clearDrag() {
     pointer.current = null;

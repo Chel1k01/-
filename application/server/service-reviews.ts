@@ -4,12 +4,13 @@ import {
 } from "@nestjs/common";
 import { resolve } from "node:path";
 import type { Request, Response } from "express";
-import { serviceReviewStatuses, type ReviewComment, type ReviewModerationPage, type ServiceReview, type ServiceReviewFeed, type ServiceReviewStatus } from "../shared/service-reviews";
+import { publicReviewCommentMaxLength, serviceReviewStatuses, type PublicReviewThread, type ReviewComment, type ReviewModerationPage, type ServiceReview, type ServiceReviewFeed, type ServiceReviewStatus } from "../shared/service-reviews";
 import { currentAccount, db } from "./auth";
 import { requireCrmSection } from "./crm-access";
 import { parsePhotos } from "./estimates";
 
 const moderationPageSize = 20;
+const publicCommentPageSize = 20;
 const reviewSelect = {
   id: true, authorName: true, serviceName: true, rating: true, text: true, photoMime: true, samplePhoto: true, createdAt: true
 } as const;
@@ -71,6 +72,13 @@ export class ServiceReviewsController {
       showcaseClientCount: process.env.DEMO_ACCOUNTS === "true" ? 73 : undefined,
       reviews: reviews.map(reviewView)
     };
+  }
+
+  @Get("summary")
+  @Header("Cache-Control", "no-store")
+  async summary(): Promise<Pick<ServiceReviewFeed, "rating" | "reviewCount">> {
+    const result = await db.serviceReview.aggregate({ where: { status: "PUBLISHED" }, _avg: { rating: true }, _count: { id: true } });
+    return { rating: result._avg.rating, reviewCount: result._count.id };
   }
 
   @Post()
@@ -183,5 +191,48 @@ export class ServiceReviewsController {
   @Get(":id/photo")
   async publicPhoto(@Param("id", ParseIntPipe) id: number, @Res() response: Response) {
     await sendPhoto(id, true, response);
+  }
+
+  @Get(":id")
+  @Header("Cache-Control", "no-store")
+  async thread(@Param("id", ParseIntPipe) id: number, @Query("before") before: unknown): Promise<PublicReviewThread> {
+    const cursor = typeof before === "string" && /^\d{1,10}$/.test(before) ? Number(before) : 0;
+    if (before !== undefined && (cursor < 1 || cursor > 2_147_483_647)) {
+      throw new BadRequestException("Обновите список комментариев.");
+    }
+    const review = await db.serviceReview.findFirst({
+      where: { id: reviewId(id), status: "PUBLISHED" },
+      select: { ...reviewSelect, publicComments: {
+        where: cursor ? { id: { lt: cursor } } : undefined,
+        orderBy: { id: "desc" }, take: publicCommentPageSize + 1, select: commentSelect
+      } }
+    });
+    if (!review) throw new NotFoundException("Отзыв не найден.");
+    const comments = review.publicComments.slice(0, publicCommentPageSize);
+    return {
+      review: reviewView(review), comments: comments.map(commentView),
+      nextBefore: review.publicComments.length > comments.length ? comments.at(-1)!.id : null
+    };
+  }
+
+  @Post(":id/comments")
+  @Header("Cache-Control", "no-store")
+  async addPublicComment(@Req() request: Request, @Param("id", ParseIntPipe) id: number,
+    @Body() body: Record<string, unknown> | undefined): Promise<ReviewComment> {
+    const account = await currentAccount(request);
+    if (!account) throw new UnauthorizedException("Войдите в личный кабинет, чтобы оставить комментарий.");
+    const text = typeof body?.text === "string" ? body.text.trim() : "";
+    if (!text || text.length > publicReviewCommentMaxLength || text.includes("\0")) {
+      throw new BadRequestException(`Напишите комментарий до ${publicReviewCommentMaxLength} символов.`);
+    }
+    return db.$transaction(async tx => {
+      const [review] = await tx.$queryRaw<{ id: number }[]>`
+        SELECT "id" FROM "ServiceReview" WHERE "id" = ${reviewId(id)} AND "status" = 'PUBLISHED' FOR SHARE
+      `;
+      if (!review) throw new NotFoundException("Отзыв не найден.");
+      return commentView(await tx.publicServiceReviewComment.create({
+        data: { reviewId: review.id, authorId: account.id, authorName: account.name, text }, select: commentSelect
+      }));
+    });
   }
 }

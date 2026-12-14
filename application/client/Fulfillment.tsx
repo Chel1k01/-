@@ -5,7 +5,7 @@ import { api, ApiError } from "./api";
 import { rubles } from "./money";
 import { useJournalPanel } from "./JournalWorkspace";
 
-const fulfillmentStages: Booking["stage"][] = ["WAITING_PARTS", "IN_WORK", "READY", "PAID", "CLOSED"];
+const fulfillmentStages: Booking["stage"][] = ["WAITING_PARTS", "WAITING_REPAIR", "IN_WORK", "READY", "PAID", "CLOSED"];
 const orderStages = { CREATED: "Создан", SENT: "Отправлен", RECEIVED: "Получен" };
 const paymentDate = new Intl.DateTimeFormat("ru-RU", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Moscow" });
 

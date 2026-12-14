@@ -12,7 +12,7 @@ import { validDay } from "./slots";
 
 const directorySelect = { id: true, name: true, role: true, roles: true, active: true } as const;
 const select = {
-  ...directorySelect, email: true,
+  ...directorySelect, email: true, crmCustomRoleId: true,
   passportSeries: true, passportNumber: true, contractNumber: true, contractStart: true, contractEnd: true
 } as const;
 type StaffRecord = Prisma.AccountGetPayload<{ select: typeof select }>;
@@ -65,14 +65,27 @@ function staffInput(body: Record<string, unknown> | undefined) {
   if (password !== undefined && (typeof password !== "string" || password.length < 12 || password.length > 128)) {
     throw new BadRequestException("Пароль сотрудника должен содержать от 12 до 128 символов.");
   }
+  const crmCustomRoleId = body?.crmCustomRoleId;
+  if (crmCustomRoleId !== undefined && crmCustomRoleId !== null && (typeof crmCustomRoleId !== "number" ||
+      !Number.isInteger(crmCustomRoleId) || crmCustomRoleId < 1 || crmCustomRoleId > 2_147_483_647)) {
+    throw new BadRequestException("Выберите пользовательскую роль.");
+  }
   return {
-    name, roles, role, password,
+    name, roles, role, password, crmCustomRoleId,
     passportSeries: passportDigits(body?.passportSeries, 4, "Серия паспорта должна содержать 4 цифры."),
     passportNumber: passportDigits(body?.passportNumber, 6, "Номер паспорта должен содержать 6 цифр."),
     contractNumber: optionalText(body?.contractNumber, 120, "Укажите номер договора длиной до 120 символов."),
     contractStart: optionalDate(body?.contractStart, "Проверьте дату начала срока договора."),
     contractEnd: optionalDate(body?.contractEnd, "Проверьте дату окончания срока договора.")
   };
+}
+
+async function checkCustomRole(tx: Prisma.TransactionClient, id: number | null | undefined, roles: StaffRole[]) {
+  if (!id) return;
+  const custom = await tx.crmCustomRole.findUnique({ where: { id }, select: { base: true } });
+  if (!custom || !isStaffRole(custom.base) || !roles.includes(custom.base)) {
+    throw new BadRequestException("Для пользовательской роли назначьте соответствующую базовую роль.");
+  }
 }
 
 async function adminId(request: Request) {
@@ -160,6 +173,7 @@ export class StaffController {
     try {
       const staff = await db.$transaction(async tx => {
         await lockStaffManagement(tx, actorId);
+        await checkCustomRole(tx, input.crmCustomRoleId, input.roles);
         return tx.account.create({ data: { ...input, email, password: hashed, adminTotp: setup?.encrypted }, select });
       });
       return { staff: staffView(staff), totpSetup: setup?.secret ?? null };
@@ -189,6 +203,7 @@ export class StaffController {
       await tx.$queryRaw`SELECT "id" FROM "Account" WHERE "id" = ${id} FOR UPDATE`;
       const previous = await tx.account.findFirst({ where: { id, ...staffWhere } });
       if (!previous) throw new NotFoundException("Сотрудник не найден.");
+      await checkCustomRole(tx, input.crmCustomRoleId === undefined ? previous.crmCustomRoleId : input.crmCustomRoleId, input.roles);
       checkContractDates(
         input.contractStart === undefined ? previous.contractStart : input.contractStart,
         input.contractEnd === undefined ? previous.contractEnd : input.contractEnd
