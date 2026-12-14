@@ -3,22 +3,22 @@ import type { Request, Response } from "express";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream } from "node:stream/web";
-import { kiaModels } from "../shared/kia-documents";
+import { documentModels } from "../shared/vehicle-documents";
 import { currentAccount } from "./auth";
 
 @Controller("instructions")
-export class KiaInstructionsController {
+export class VehicleInstructionsController {
   @Get(":model/:file")
   async pdf(@Param("model") modelId: string, @Param("file") file: string, @Req() request: Request, @Res() response: Response) {
     if ((await currentAccount(request))?.role !== "ADMIN") throw new ForbiddenException("Раздел доступен администратору.");
-    const model = kiaModels.find(item => item.id === modelId);
+    const model = documentModels.find(item => item.id === modelId);
     if (!model || (file !== "maintenance.pdf" && file !== "manual.pdf")) throw new NotFoundException("Документ не найден.");
     const source = new URL(file === "maintenance.pdf" ? model.maintenance : model.manual);
     source.hash = "";
     const range = request.get("range");
     const headers = new Headers({ "Accept": "application/pdf", "Accept-Encoding": "identity" });
     if (range && /^bytes=\d{0,9}-\d{0,9}$/.test(range) && range !== "bytes=-") headers.set("Range", range);
-    const unavailable = () => new BadGatewayException("PDF временно недоступен. Откройте документ на сайте Kia.");
+    const unavailable = () => new BadGatewayException(`PDF временно недоступен. Откройте документ на сайте ${model.brand}.`);
     const controller = new AbortController();
     const stop = () => controller.abort();
     response.once("close", stop);
@@ -34,7 +34,7 @@ export class KiaInstructionsController {
       }
       response.status(upstream.status);
       response.setHeader("Content-Type", "application/pdf");
-      response.setHeader("Content-Disposition", `inline; filename="kia-${model.id}-${file}"`);
+      response.setHeader("Content-Disposition", `inline; filename="${model.brand.toLowerCase()}-${model.id}-${file}"`);
       response.setHeader("X-Content-Type-Options", "nosniff");
       response.setHeader("X-Frame-Options", "SAMEORIGIN");
       response.setHeader("Cache-Control", "private, max-age=600");

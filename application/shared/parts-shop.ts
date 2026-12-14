@@ -33,9 +33,23 @@ export type ShopSupplier = ShopReference & {
   contractNumber: string | null; contractStart: string | null; contractEnd: string | null;
 };
 export type ShopPickup = ShopReference & { address: string };
-export type ShopVehicle = { make: ShopMake; model: string; year: number | null; vin: string | null };
+export const shopVehicleVariants = {
+  "sportage-sl-d4ha-4wd-mt": "III SL · 2.0 CRDi (D4HA) · 4WD · МКПП",
+  "sportage-sl-d4ha-4wd-at": "III SL · 2.0 CRDi (D4HA) · 4WD · АКПП",
+  "sportage-sl-d4ha-2wd": "III SL · 2.0 CRDi (D4HA) · 2WD"
+} as const;
+export type ShopVehicleVariant = keyof typeof shopVehicleVariants;
+export function isShopVehicleVariant(value: unknown): value is ShopVehicleVariant {
+  return typeof value === "string" && Object.hasOwn(shopVehicleVariants, value);
+}
+export type ShopVehicle = { make: ShopMake; model: string; year: number | null; vin: string | null; variant?: ShopVehicleVariant };
 export type SavedShopVehicle = ShopVehicle & { id: number };
-export type ShopFit = { make: ShopMake; model: string; fromYear: number | null; toYear: number | null; note: string };
+export type ShopVinLookup = {
+  vehicle: Omit<ShopVehicle, "vin" | "year"> & { year: number; id?: number };
+  source: "garage" | "type-approval" | "vpic";
+};
+export type ShopFit = { make: ShopMake; model: string; fromYear: number | null; toYear: number | null; note: string;
+  verificationRequired?: boolean; variant?: ShopVehicleVariant };
 export type ShopOffer = {
   id: number; supplier: ShopReference; price: number; compareAtPrice: number | null; stock: number; deliveryDays: number; active: boolean;
 };
@@ -45,8 +59,14 @@ export type ShopPart = {
   origin: "ORIGINAL" | "ANALOG"; estimatePrice?: ShopEstimatePrice | null;
   description: string; active: boolean; demo: boolean; photoSet: string | null; fits: ShopFit[]; offers: ShopOffer[]; analogIds: number[];
 };
-export type ShopCatalog = { parts: ShopPart[]; alternativeParts: ShopPart[]; brands: ShopBrand[]; pickupPoints: ShopPickup[] };
-export type ShopAdmin = ShopCatalog & { suppliers: ShopSupplier[] };
+export const shopPageSize = 24;
+export const shopAdminPageSize = 40;
+export type ShopPartPage = { parts: ShopPart[]; page: number; total: number };
+export type ShopCatalog = ShopPartPage & {
+  brands: ShopBrand[]; pickupPoints: ShopPickup[]; models: Record<ShopMake, string[]>;
+};
+export type ShopPartDetails = { part: ShopPart; alternatives: ShopPart[] };
+export type ShopAdmin = ShopPartPage & { brands: ShopBrand[]; pickupPoints: ShopPickup[]; suppliers: ShopSupplier[] };
 export type ShopOrderItem = {
   id: number; name: string; article: string; brand: string; supplier: string;
   unitPrice: number; quantity: number; deliveryDays: number; compatibility: ShopFitStatus;
@@ -60,9 +80,16 @@ export type ShopOrder = {
 
 export function shopFit(fits: ShopFit[], vehicle: ShopVehicle | null): ShopFitStatus {
   if (!vehicle || !fits.length) return "CHECK";
-  const models = fits.filter(fit => fit.make === vehicle.make && fit.model.toLowerCase() === vehicle.model.trim().toLowerCase());
+  const models = fits.filter(fit => fit.make === vehicle.make && fit.model.toLowerCase() === vehicle.model.trim().toLowerCase() &&
+    (!fit.variant || !vehicle.variant || fit.variant === vehicle.variant));
   if (!models.length) return "MISMATCH";
-  if (models.some(fit => vehicle.year === null ? fit.fromYear === null && fit.toYear === null :
-    (fit.fromYear === null || vehicle.year >= fit.fromYear) && (fit.toYear === null || vehicle.year <= fit.toYear))) return "MATCH";
+  const matches = models.filter(fit => vehicle.year === null ? fit.fromYear === null && fit.toYear === null :
+    (fit.fromYear === null || vehicle.year >= fit.fromYear) && (fit.toYear === null || vehicle.year <= fit.toYear));
+  if (matches.length) return matches.some(fit => !fit.verificationRequired && (!fit.variant || fit.variant === vehicle.variant)) ? "MATCH" : "CHECK";
   return vehicle.year === null ? "CHECK" : "MISMATCH";
+}
+
+export function normalizeShopArticle(value: string) {
+  const trimmed = value.trim();
+  return /^[a-z\d .\/-]+$/i.test(trimmed) ? trimmed.toLowerCase().replace(/[^a-z\d]/g, "") : "";
 }

@@ -115,7 +115,7 @@ export function Calendar({ viewer }: { viewer: Viewer | null }) {
         <div><dt>Без механика</dt><dd>{data.entries.filter(entry => !entry.mechanic).length}</dd></div>
         <div><dt>Ждут запчасти</dt><dd>{data.entries.filter(entry => entry.stage === "WAITING_PARTS").length}</dd></div>
       </dl>
-      <p className="muted">Время московское. Для назначения перетащите подтверждённую заявку на пост в её час визита или выберите заявку и пост в форме.</p>
+      <p className="post-calendar-note">Время московское. Для назначения перетащите подтверждённую заявку на пост в её час визита или выберите заявку и пост в форме.</p>
       {candidates.length > 0 && <form className="assignment-form calendar-settings" onSubmit={submit} key={day}>
         <label>Заявка<select name="booking" required defaultValue=""><option value="" disabled>Выберите заявку</option>
           {candidates.map(item => <option key={item.id} value={item.id}>№{item.id} · {item.time} · {item.car}</option>)}
@@ -175,7 +175,7 @@ export function Calendar({ viewer }: { viewer: Viewer | null }) {
 
 function ReportTable({ title, headers, rows }: { title: string; headers: string[]; rows: ReactNode[][] }) {
   return <section className="report-section"><h2>{title}</h2>
-    <div className="work-order-table"><table><thead><tr>{headers.map(header => <th key={header} scope="col">{header}</th>)}</tr></thead>
+    <div className="work-order-table" role="region" aria-label={title} tabIndex={0}><table><thead><tr>{headers.map(header => <th key={header} scope="col">{header}</th>)}</tr></thead>
       <tbody>{rows.length ? rows.map((row, index) => <tr key={index}>{row.map((cell, column) => <td key={column}>{cell}</td>)}</tr>)
         : <tr><td colSpan={headers.length}>Нет данных за период.</td></tr>}</tbody>
     </table></div>

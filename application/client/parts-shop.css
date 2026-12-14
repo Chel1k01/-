@@ -77,10 +77,13 @@
 .shop-vehicle-picker > label { max-width: 440px; }
 .shop-car-fields {
   display: grid;
-  grid-template-columns: minmax(110px,.9fr) minmax(110px,1fr) minmax(90px,.65fr) minmax(130px,1.15fr) auto;
+  grid-template-columns: minmax(110px,.9fr) minmax(110px,1fr) minmax(90px,.65fr) auto;
   align-items: end;
   gap: 9px;
 }
+.shop-car-fields[data-with-vin] { grid-template-columns: minmax(110px,.9fr) minmax(110px,1fr) minmax(90px,.65fr) minmax(130px,1.15fr) auto; }
+.shop-vin-fields { display: grid; grid-template-columns: minmax(0, 340px) auto; justify-content: start; align-items: end; gap: 9px; }
+.shop-vin-note { margin: 0; color: var(--shop-ink); }
 .shop-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 9px; margin-block: 18px 15px; }
 .shop-filters { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; margin-bottom: 19px; }
 .shop-filters label:not(.shop-check) { flex: 1 1 155px; max-width: 330px; }
@@ -271,13 +274,15 @@
 
 @media (max-width: 1020px) {
   .shop-part-details, .shop-cart-layout { grid-template-columns: minmax(0, 1fr); }
-  .shop-car-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .shop-car-fields, .shop-car-fields[data-with-vin] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 690px) {
   .shop-parts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 470px) {
   .shop-page { padding-block-start: 24px; }
+  .shop-vin-fields { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  .shop-vin-fields label { width: 100%; }
   .shop-parts { grid-template-columns: minmax(0, 1fr); }
   .shop-offers .shop-offer { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .shop-analog { grid-template-columns: minmax(0, 1fr) auto; }

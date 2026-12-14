@@ -27,6 +27,7 @@
 }
 .post-calendar-totals dt { color: #40566d; font-size: .88rem; }
 .post-calendar-totals dd { margin: 0; color: #002c5f; font-size: 1.55rem; font-weight: 700; line-height: 1.15; }
+.post-calendar-note { color: var(--crm-muted, #40566d); }
 .post-calendar-grid { margin-block: 14px 21px; overflow: auto; border: 1px solid #cbdae7; border-radius: 8px; }
 .post-calendar-grid table { width: 100%; border-collapse: separate; border-spacing: 0; }
 .post-calendar-grid :is(th, td) { border-inline-end: 1px solid #dfebf2; border-block-end: 1px solid #dfebf2; text-align: start; }

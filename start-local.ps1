@@ -5,12 +5,21 @@ param(
     [ValidateRange(1024, 65535)][int]$StorePort = 8795,
     [switch]$WithStore,
     [switch]$CheckOnly,
-    [switch]$NoBrowser
+    [switch]$NoBrowser,
+    [switch]$CatalogFixture,
+    [switch]$ShowDemoCatalog,
+    [string]$ToolsRoot = (Join-Path $PSScriptRoot 'application/.devtools')
 )
 
 $ErrorActionPreference = 'Stop'
 $app = Join-Path $PSScriptRoot 'application'
-$tools = Join-Path $app '.devtools'
+$tools = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ToolsRoot)
+if ($CatalogFixture) {
+    $DataRoot = if ($PSBoundParameters.ContainsKey('DataRoot')) { Join-Path $DataRoot 'catalog-fixture' }
+        else { Join-Path $env:LOCALAPPDATA 'AutoContourDefense' }
+    if (!$PSBoundParameters.ContainsKey('DatabasePort')) { $DatabasePort = 55569 }
+    if (!$PSBoundParameters.ContainsKey('AppPort')) { $AppPort = 8808 }
+}
 $node = Join-Path $tools 'node/node.exe'
 $archive = Join-Path $tools 'postgres/pg.tgz'
 $runtime = Join-Path $DataRoot 'runtime'
@@ -153,7 +162,8 @@ try {
         Invoke-Checked (Join-Path $bin 'initdb.exe') @('-D', $data, '-U', 'viktor', '--auth=scram-sha-256', '--no-locale', '--encoding=UTF8', "--pwfile=$passwordFile")
     }
     $password = [IO.File]::ReadAllText($passwordFile).Trim()
-    $env:DATABASE_URL = "postgresql://viktor:${password}@127.0.0.1:${DatabasePort}/postgres"
+    $databaseName = if ($CatalogFixture) { 'autocontour_catalog_defense' } else { 'postgres' }
+    $env:DATABASE_URL = "postgresql://viktor:${password}@127.0.0.1:${DatabasePort}/$databaseName"
     $env:PORT = "$AppPort"
     $env:HOST = '127.0.0.1'
     $env:SECURE_COOKIES = 'false'
@@ -174,6 +184,25 @@ try {
         $env:DEMO_ACCOUNT_PASSWORD = [string]$demo.password
         $env:DEMO_ADMIN_TOTP_SECRET = [string]$demo.totpSecret
         $env:DEMO_ACCOUNTS = 'true'
+    }
+    if ($CatalogFixture) {
+        $fixtureLogin = Join-Path $DataRoot 'demo-login.json'
+        if (!(Test-Path -LiteralPath $fixtureLogin)) {
+            $credentials = [ordered]@{
+                adminEmail = 'admin@defense.local.test'
+                adminPassword = [Guid]::NewGuid().ToString('N')
+                demoPassword = [Guid]::NewGuid().ToString('N')
+            }
+            [IO.File]::WriteAllText($fixtureLogin, ($credentials | ConvertTo-Json))
+        }
+        $credentials = Get-Content -LiteralPath $fixtureLogin -Raw | ConvertFrom-Json
+        $env:ADMIN_EMAIL = $credentials.adminEmail
+        $env:ADMIN_PASSWORD = $credentials.adminPassword
+        $env:ADMIN_TOTP_REQUIRED = 'false'
+        $env:DEMO_ACCOUNTS = 'true'
+        $env:DEMO_ACCOUNT_PASSWORD = $credentials.demoPassword
+        $env:SHOP_DEMO_CATALOG = if ($ShowDemoCatalog) { 'true' } else { 'false' }
+        $env:PUBLIC_SITE_URL = $url.TrimEnd('/')
     }
     $env:TEMP = Join-Path $tools 'temp'
     $env:TMP = $env:TEMP
@@ -204,9 +233,28 @@ try {
         )
         $lastChange = ($sources | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1).LastWriteTimeUtc
         if (!$serverBuild -or !$clientBuild -or $serverBuild.LastWriteTimeUtc -lt $lastChange -or $clientBuild.LastWriteTimeUtc -lt $lastChange) {
-            Invoke-Checked $node @('.devtools/package/bin/npm-cli.js', 'run', 'build')
+            Invoke-Checked $node @((Join-Path $tools 'package/bin/npm-cli.js'), 'run', 'build')
+        }
+        if ($CatalogFixture) {
+            $prepareDatabase = @'
+const { PrismaClient } = require('@prisma/client');
+const url = new URL(process.env.DATABASE_URL);
+url.pathname = '/postgres';
+const db = new PrismaClient({ datasourceUrl: url.href });
+async function prepare() {
+    const [result] = await db.$queryRaw`SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'autocontour_catalog_defense') AS present`;
+    if (!result.present) await db.$executeRaw`CREATE DATABASE autocontour_catalog_defense`;
+}
+prepare().catch(error => { console.error(error.message); process.exitCode = 1; }).finally(() => db.$disconnect());
+'@
+            Invoke-Checked $node @('-e', $prepareDatabase)
         }
         Invoke-Checked $node @('node_modules/prisma/build/index.js', 'migrate', 'deploy')
+        if ($CatalogFixture) {
+            $env:CATALOG_FIXTURE_DATABASE_URL = $env:DATABASE_URL
+            Invoke-Checked $node @('scripts/seed-catalog-scale.mjs')
+            Write-Host "Demo account details: $fixtureLogin"
+        }
         if ($WithStore) {
             Start-LocalStore $password
             $env:PARTS_STORE_URL = $storeUrl

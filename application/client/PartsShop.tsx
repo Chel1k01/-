@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import {
-  shopCategories, shopFit, shopFitLabels, shopMakes, shopStatuses,
-  type SavedShopVehicle, type ShopCatalog, type ShopMake, type ShopOffer, type ShopOrder, type ShopPart, type ShopVehicle
+  shopCategories, shopFit, shopFitLabels, shopMakes, shopPageSize, shopStatuses, shopVehicleVariants,
+  type SavedShopVehicle, type ShopCatalog, type ShopMake, type ShopOffer, type ShopOrder, type ShopPart,
+  type ShopPartDetails, type ShopVehicle, type ShopVinLookup
 } from "../shared/parts-shop";
 import type { Viewer } from "../shared/services";
 import { api, ApiError } from "./api";
@@ -16,10 +17,14 @@ const cartStorage = "autocontour.shop-cart.v1";
 const attemptStorage = "autocontour.shop-checkout-attempt.v1";
 const dateFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Moscow" });
 const methods = { PICKUP: "Самовывоз", DELIVERY: "Доставка" } as const;
-const pageSize = 24;
 type CartItem = { offerId: number; quantity: number };
 type CheckoutAttempt = { key: string; owner: number | null; cart: string };
-type ChosenCar = ShopVehicle & { id?: number };
+type ChosenCar = ShopVehicle & { id?: number; vinSource?: ShopVinLookup["source"] };
+
+const vinSourceLabel: Record<ShopVinLookup["source"], string> = {
+  garage: "Автомобиль из вашего гаража", "type-approval": "Автомобиль распознан по заводской маркировке",
+  vpic: "Автомобиль распознан по данным NHTSA"
+};
 
 function shopLink(values: Record<string, string | number> = {}) {
   const params = new URLSearchParams(Object.entries(values).map(([key, value]) => [key, String(value)]));
@@ -65,11 +70,30 @@ function eta(days: number) {
 }
 
 function carLabel(car: ShopVehicle) {
-  return [car.make + " " + car.model, car.year, car.vin].filter(Boolean).join(" · ");
+  return [car.make + " " + car.model, car.year, car.variant && shopVehicleVariants[car.variant], car.vin].filter(Boolean).join(" · ");
 }
 
 function errorMessage(problem: unknown) {
   return problem instanceof Error ? problem.message : "Не удалось выполнить запрос.";
+}
+
+function useShopQuery<T>(path: string | null, revision: number) {
+  const [result, setResult] = useState<{ path: string; data?: T; error?: string }>();
+  useEffect(() => {
+    if (!path) return;
+    const request = new AbortController();
+    void api<T>(path, { signal: request.signal }).then(data => {
+      if (!request.signal.aborted) setResult({ path, data });
+    }, problem => {
+      if (!request.signal.aborted) setResult({ path, error: errorMessage(problem) });
+    });
+    return () => request.abort();
+  }, [path, revision]);
+  return {
+    data: path && result?.path === path ? result.data : undefined,
+    previous: result?.data,
+    error: path && result?.path === path ? result.error : undefined
+  };
 }
 
 function discounted(offer: ShopOffer) {
@@ -86,16 +110,6 @@ function availableOffers(part: ShopPart, promo: boolean) {
   return part.offers.filter(offer => offer.stock > 0 && (!promo || discounted(offer)));
 }
 
-function assortment(parts: ShopPart[]) {
-  const ranks = new Map<string, number>();
-  return parts.map(part => {
-    const series = part.photoSet ?? part.category;
-    const rank = ranks.get(series) ?? 0;
-    ranks.set(series, rank + 1);
-    return { part, rank };
-  }).sort((first, second) => first.rank - second.rank).map(({ part }) => part);
-}
-
 function forVehicle(part: ShopPart, car: ShopVehicle) {
   return part.fits.some(fit => fit.make === car.make && fit.model.toLowerCase() === car.model.trim().toLowerCase()) &&
     shopFit(part.fits, car) !== "MISMATCH";
@@ -109,7 +123,7 @@ function PartPrice({ offer, prefix = "" }: { offer: ShopOffer; prefix?: string }
 }
 
 function ProductCard({ part, offer, url, vehicle }: {
-  part: ShopPart; offer?: ShopOffer; url: string; vehicle: ShopVehicle | null;
+  part: ShopPart; offer?: ShopOffer; url: string; vehicle: ChosenCar | null;
 }) {
   const [hovered, setHovered] = useState(false);
   const sale = offer && discounted(offer) ? discountLabel(offer) :
@@ -126,7 +140,7 @@ function ProductCard({ part, offer, url, vehicle }: {
       <p>{shopCategories[part.category]} · {part.article}</p>
       <h2><Link to={url}>{part.name}</Link></h2>
       <p>{part.brand.name}{part.demo ? " · Демо-артикул" : ""}</p>
-      {vehicle && <span className="shop-fit" data-fit={fit}>{shopFitLabels[fit]}</span>}
+      {vehicle && <span className="shop-fit" data-fit={fit}>{fit === "MATCH" && vehicle.vinSource ? "Совпадают модель и год" : shopFitLabels[fit]}</span>}
       <div className="shop-part-price">
         {offer ? <><PartPrice offer={offer} prefix="от" /><span>Поставка {eta(offer.deliveryDays).toLowerCase()}</span></> : <strong>Нет в наличии</strong>}
       </div>
@@ -135,15 +149,40 @@ function ProductCard({ part, offer, url, vehicle }: {
   </li>;
 }
 
-function CarPicker({ catalog, cars, vehicle, onChoose, onSave, canSave }: {
+function CarPicker({ catalog, cars, vehicle, onChoose, onSave, canSave, vinSearch }: {
   catalog: ShopCatalog; cars: SavedShopVehicle[]; vehicle: ChosenCar | null; onChoose: (car: ChosenCar | null) => void;
-  onSave?: (car: ShopVehicle) => Promise<void>; canSave?: boolean;
+  onSave?: (car: ShopVehicle) => Promise<void>; canSave?: boolean; vinSearch?: boolean;
 }) {
   const [make, setMake] = useState<ShopMake | "">("");
   const [vin, setVin] = useState("");
+  const [vinStatus, setVinStatus] = useState("");
+  const [lookingUp, setLookingUp] = useState(false);
   const [status, setStatus] = useState("");
   const [saving, setSaving] = useState(false);
-  const models = [...new Set(catalog.parts.flatMap(part => part.fits.filter(fit => fit.make === make).map(fit => fit.model)))].sort();
+  const lookup = useRef<AbortController | null>(null);
+  const models = make ? catalog.models[make] : [];
+  useEffect(() => () => lookup.current?.abort(), []);
+
+  async function submitVin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (lookup.current) return;
+    const request = new AbortController();
+    lookup.current = request;
+    setLookingUp(true);
+    setVinStatus("");
+    try {
+      const { source, vehicle } = await api<ShopVinLookup>("shop/vehicles/vin", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ vin }), signal: request.signal
+      });
+      if (!request.signal.aborted) onChoose({ ...vehicle, vin, vinSource: source });
+    } catch (problem) {
+      if (!request.signal.aborted) setVinStatus(errorMessage(problem));
+    } finally {
+      lookup.current = null;
+      if (!request.signal.aborted) setLookingUp(false);
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
@@ -151,7 +190,8 @@ function CarPicker({ catalog, cars, vehicle, onChoose, onSave, canSave }: {
     const model = String(fields.get("model") ?? "").trim();
     const year = String(fields.get("year") ?? "");
     if (!make || !model) { setStatus("Выберите марку и укажите модель."); return; }
-    const vehicle = { make, model, year: year ? Number(year) : null, vin: vin.trim().toUpperCase() || null };
+    const manualVin = String(fields.get("vin") ?? "").trim().toUpperCase();
+    const vehicle = { make, model, year: year ? Number(year) : null, vin: manualVin || null };
     setStatus("");
     if (onSave && canSave) {
       setSaving(true);
@@ -165,20 +205,35 @@ function CarPicker({ catalog, cars, vehicle, onChoose, onSave, canSave }: {
   return <div className="shop-vehicle-picker">
     {vehicle && <div className="shop-current-car"><strong>{carLabel(vehicle)}</strong>
       <button type="button" className="shop-minor" onClick={() => onChoose(null)}>Сбросить выбор</button></div>}
+    {vehicle?.vinSource && <p className="shop-vin-note" role="status">{vinSourceLabel[vehicle.vinSource]}. {vehicle.variant
+      ? "Детали отфильтрованы по модификации. Сверьте номер детали и дату выпуска перед заказом."
+      : "В выдаче детали по модели и году. Перед заказом сверьте комплектацию."}</p>}
     {cars.length > 0 && <label>Автомобиль из гаража
       <select value={vehicle?.id ?? ""} onChange={event => onChoose(cars.find(car => car.id === Number(event.target.value)) ?? null)}>
         <option value="">Выберите автомобиль</option>{cars.map(car => <option key={car.id} value={car.id}>{carLabel(car)}</option>)}
       </select>
     </label>}
-    <form className="shop-car-fields" onSubmit={submit}>
+    {vinSearch && !pagesDemo && <>
+      <form className="shop-vin-fields" onSubmit={submitVin}>
+        <label>VIN автомобиля<input value={vin} onChange={event => {
+          setVin(event.target.value.replace(/\s/g, "").toUpperCase());
+          setVinStatus("");
+        }} disabled={lookingUp} maxLength={17} required pattern="[A-HJ-NPR-Z0-9]{17}" placeholder="17 знаков"
+          title="17 латинских букв и цифр без I, O и Q" autoComplete="off" spellCheck={false} autoCapitalize="characters" /></label>
+        <button className="shop-primary" disabled={lookingUp}>{lookingUp ? "Определяем автомобиль…" : "Найти по VIN"}</button>
+      </form>
+      {vinStatus && <p role="alert" className="shop-feedback">{vinStatus}</p>}
+      <p className="shop-vin-note">Или укажите марку, модель и год вручную.</p>
+    </>}
+    <form className="shop-car-fields" data-with-vin={!pagesDemo && !vinSearch || undefined} onSubmit={submit}>
       <label>Марка<select required value={make} onChange={event => setMake(event.target.value as ShopMake)}>
         <option value="">Выберите</option>{shopMakes.map(brand => <option key={brand}>{brand}</option>)}
       </select></label>
       <label>Модель<input name="model" list={canSave ? "shop-garage-models" : "shop-car-models"} required maxLength={70} placeholder="Например, Rio" key={make} /></label>
       <datalist id={canSave ? "shop-garage-models" : "shop-car-models"}>{models.map(model => <option key={model} value={model} />)}</datalist>
       <label>Год<input name="year" type="number" min="1980" max={new Date().getFullYear() + 1} placeholder="Например, 2020" /></label>
-      {!pagesDemo && <label>VIN <span>(если известен)</span><input value={vin} onChange={event => setVin(event.target.value.toUpperCase())} maxLength={17}
-        pattern="[A-HJ-NPR-Z0-9]{17}" placeholder="17 знаков" autoComplete="off" /></label>}
+      {!pagesDemo && !vinSearch && <label>VIN <span>(если известен)</span><input name="vin" onChange={event => { event.target.value = event.target.value.toUpperCase(); }}
+        maxLength={17} pattern="[A-HJ-NPR-Z0-9]{17}" placeholder="17 знаков" autoComplete="off" /></label>}
       <button className="shop-primary" disabled={saving}>{saving ? "Сохраняем…" : canSave ? "Сохранить автомобиль" : "Подобрать детали"}</button>
     </form>
     {status && <p role="status" className="shop-feedback">{status}</p>}
@@ -211,10 +266,12 @@ function PartDetails({ part, alternatives, vehicle, filters, onAdd }: {
       <p>{part.brand.name} · {part.article} · {shopCategories[part.category]}</p>
       <h2>{part.name}</h2>
       {part.description && <p>{part.description}</p>}
-      <p><strong className="shop-fit" data-fit={compatibility}>{shopFitLabels[compatibility]}</strong></p>
+      <p><strong className="shop-fit" data-fit={compatibility}>{compatibility === "MATCH" && vehicle?.vinSource ? "Совпадают модель и год · сверьте комплектацию" : shopFitLabels[compatibility]}</strong></p>
       {!vehicle && <p>Выберите автомобиль в каталоге, чтобы сверить модель и год.</p>}
       {!!part.fits.length && <ul className="shop-fit-list">{part.fits.map((fit, index) => <li key={index}>
-        <strong>{fit.make} {fit.model}{fit.fromYear || fit.toYear ? " · " + (fit.fromYear ?? "—") + "–" + (fit.toYear ?? "—") : ""}</strong>
+        <strong>{fit.make} {fit.model}{fit.variant && <> {shopVehicleVariants[fit.variant]}</>}
+          {fit.fromYear && fit.fromYear === fit.toYear ? " · " + fit.fromYear
+            : fit.fromYear || fit.toYear ? " · " + (fit.fromYear ?? "—") + "–" + (fit.toYear ?? "—") : ""}</strong>
         {fit.note && <small>{fit.note}</small>}
       </li>)}</ul>}
       {part.demo && <p className="shop-demo-note">Демонстрационный артикул и данные о применимости.</p>}
@@ -269,8 +326,6 @@ function PartDetails({ part, alternatives, vehicle, filters, onAdd }: {
 export function PartsShop({ viewer }: { viewer: Viewer | null }) {
   const [params, setParams] = useSearchParams();
   const { hash, key } = useLocation();
-  const [catalog, setCatalog] = useState<ShopCatalog>();
-  const [catalogError, setCatalogError] = useState("");
   const [vehicle, setVehicle] = useState<ChosenCar | null>(null);
   const [cars, setCars] = useState<SavedShopVehicle[]>([]);
   const [orders, setOrders] = useState<ShopOrder[]>();
@@ -286,39 +341,40 @@ export function PartsShop({ viewer }: { viewer: Viewer | null }) {
   const owner = viewer?.id ?? null;
   const [reload, setReload] = useState(0);
   const [query, setQuery] = useState(params.get("q") ?? "");
-  const search = params.get("q")?.trim().toLocaleLowerCase("ru-RU") ?? "";
   const category = params.get("category") ?? "";
   const brand = params.get("brand") ?? "";
   const sort = params.get("sort") ?? "";
   const compatibleOnly = params.get("fit") === "yes";
+  const vinOnly = params.get("fit") === "vin";
   const myCars = params.get("fit") === "my";
   const promotionOnly = params.get("promo") === "yes";
   const view = params.get("view") ?? "catalog";
   const id = Number(params.get("part")) || 0;
   const canOrder = !pagesDemo && (!viewer || viewer.role === "CLIENT");
-  const catalogReady = catalog !== undefined;
   const savedSelection = cars.length ? cars : vehicle ? [vehicle] : [];
-  const parts = catalog?.parts ?? [];
-  const allParts = [...parts, ...(catalog?.alternativeParts ?? [])];
-  const partIndex = new Map(allParts.map(item => [item.id, item]));
-  const part = partIndex.get(id);
-  const alternatives = (part?.analogIds ?? []).flatMap(id => {
-    const alternative = partIndex.get(id);
-    return alternative ? [alternative] : [];
-  });
-  const offerIndex = new Map(allParts.flatMap(part => part.offers.map(offer => [offer.id, { offer, part }] as const)));
+  const listShown = view === "catalog" && !id;
+  const detailShown = view === "catalog" && id !== 0;
+  const cartShown = view === "cart" || view === "checkout";
+  const selectedCars = myCars ? savedSelection : (compatibleOnly || vinOnly) && vehicle ? [vehicle] : [];
+  const catalogParams = new URLSearchParams();
+  for (const key of ["q", "category", "brand", "sort", "promo", "page", "fit"]) {
+    const value = params.get(key);
+    if (value) catalogParams.set(key, value);
+  }
+  if (selectedCars.length) catalogParams.set("vehicles", JSON.stringify(selectedCars.map(({ make, model, year, variant }) => ({ make, model, year, variant }))));
+  const listing = useShopQuery<ShopCatalog>(listShown ? `shop/catalog?${catalogParams}`
+    : view === "garage" || cartShown ? "shop/catalog?view=metadata" : null, reload);
+  const detail = useShopQuery<ShopPartDetails>(detailShown ? `shop/catalog/parts/${id}` : null, reload);
+  const cartOffers = cart.map(item => item.offerId).sort((a, b) => a - b).join(",");
+  const cartResult = useShopQuery<ShopPart[]>(cartShown && cartOffers ? `shop/catalog/cart?offers=${cartOffers}` : null, reload);
+  const catalog = listing.data ?? listing.previous;
+  const catalogReady = listing.data !== undefined;
+  const offerIndex = new Map((cartResult.data ?? []).flatMap(part => part.offers.map(offer => [offer.id, { offer, part }] as const)));
   const lines = cart.map(item => ({ ...item, entry: offerIndex.get(item.offerId) }));
   const total = lines.reduce((value, item) => value + (item.entry?.offer.price ?? 0) * item.quantity, 0);
   const needsFitCheck = lines.some(line => line.entry && shopFit(line.entry.part.fits, vehicle) === "CHECK");
   const hasMismatch = lines.some(line => line.entry && shopFit(line.entry.part.fits, vehicle) === "MISMATCH");
   const unavailable = lines.some(line => !line.entry || line.entry.offer.stock < line.quantity);
-
-  useEffect(() => {
-    const request = new AbortController();
-    api<ShopCatalog>("shop/catalog", { signal: request.signal }).then(data => { setCatalog(data); setCatalogError(""); })
-      .catch(problem => { if (!request.signal.aborted) setCatalogError(errorMessage(problem)); });
-    return () => request.abort();
-  }, [reload]);
 
   useEffect(() => {
     if (!canOrder) return;
@@ -382,7 +438,8 @@ export function PartsShop({ viewer }: { viewer: Viewer | null }) {
   }, [hash, key, catalogReady]);
 
   function updateFilters(key: string, value: string) {
-    const next = new URLSearchParams(params);
+    // History updates before React commits the next render. Preserve the latest filter change.
+    const next = new URLSearchParams(window.location.search);
     if (value) next.set(key, value);
     else next.delete(key);
     next.delete("page");
@@ -466,34 +523,20 @@ export function PartsShop({ viewer }: { viewer: Viewer | null }) {
     } finally { submitting.current = false; setBusy(false); }
   }
 
-  const choices = parts.filter(item => {
-    const label = [item.article, item.name, item.brand.name].join(" ").toLocaleLowerCase("ru-RU");
-    return (!search || label.includes(search)) && (!category || item.category === category) &&
-      (!brand || String(item.brand.id) === brand) && (!compatibleOnly || !vehicle || shopFit(item.fits, vehicle) !== "MISMATCH") &&
-      (!promotionOnly || availableOffers(item, true).length > 0) &&
-      (!myCars || savedSelection.some(car => forVehicle(item, car)));
-  });
-  function metric(item: ShopPart, field: "price" | "deliveryDays") {
-    return Math.min(Infinity, ...availableOffers(item, promotionOnly).map(offer => offer[field]));
-  }
-  if (sort === "price" || sort === "delivery") {
-    const key = sort === "price" ? "price" : "deliveryDays";
-    choices.sort((first, second) => (metric(first, key) - metric(second, key)) || first.name.localeCompare(second.name, "ru"));
-  } else if (search && sort !== "name") {
-    choices.sort((first, second) => Number(second.article.toLowerCase() === search) - Number(first.article.toLowerCase() === search));
-  }
-  const orderedChoices = !sort && !search ? assortment(choices) : choices;
-  const pageCount = Math.max(1, Math.ceil(choices.length / pageSize));
-  const page = Math.min(pageCount, Math.max(1, Math.floor(Number(params.get("page")) || 1)));
-  const start = (page - 1) * pageSize;
-  const currentPage = orderedChoices.slice(start, start + pageSize);
+  const totalParts = listing.data?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(totalParts / shopPageSize));
+  const page = listing.data?.page ?? 1;
+  const start = (page - 1) * shopPageSize;
+  const currentPage = listing.data?.parts ?? [];
   const listParams = new URLSearchParams(params);
   listParams.delete("part");
   function pageLink(index: number) {
     return shopLink({ ...Object.fromEntries(listParams), page: index }) + "#shop-results";
   }
   const requestedOrder = orders?.find(order => String(order.id) === params.get("order"));
-  const loadingCatalog = !catalog && !catalogError;
+  const catalogError = listing.error || detail.error || cartResult.error;
+  const loadingCatalog = !catalogError && (listShown && !catalogReady || detailShown && !detail.data
+    || view === "garage" && !catalogReady || cartShown && (!catalogReady || !!cartOffers && !cartResult.data));
 
   return <section className="garage-shell shop-page" aria-labelledby="shop-title"
     data-loading-catalog={view === "catalog" && loadingCatalog || undefined}>
@@ -505,16 +548,18 @@ export function PartsShop({ viewer }: { viewer: Viewer | null }) {
     </p>}
     {catalogError && <p className="shop-feedback" role="alert">{catalogError} <button type="button" className="shop-minor" onClick={() => setReload(value => value + 1)}>Повторить</button></p>}
     {loadingCatalog && <p role="status">Загружаем каталог…</p>}
-    {catalog && view === "catalog" && (id ? <>
+    {detailShown && <>
       <CatalogBack to={shopLink(Object.fromEntries(listParams))} />
-      {part ? <PartDetails key={part.id} part={part} alternatives={alternatives} vehicle={vehicle}
-        filters={Object.fromEntries(listParams)} onAdd={addToCart} /> : <p>Эта деталь больше недоступна.</p>}
-    </> : <>
-      <details className="shop-vehicle-box" id="podbor" open={hash === "#podbor" || undefined}>
-        <summary>{vehicle ? "Подбор для " + vehicle.make + " " + vehicle.model : "Подобрать по автомобилю"}</summary>
-        <CarPicker catalog={catalog} cars={cars} vehicle={vehicle} onChoose={car => {
+      {detail.data && <PartDetails key={id} part={detail.data.part} alternatives={detail.data.alternatives} vehicle={vehicle}
+        filters={Object.fromEntries(listParams)} onAdd={addToCart} />}
+    </>}
+    {catalog && listShown && <>
+      <details className="shop-vehicle-box" id="podbor" open={hash === "#podbor" || vinOnly || undefined}>
+        <summary>{vehicle ? "Подбор для " + vehicle.make + " " + vehicle.model : pagesDemo ? "Подобрать по автомобилю" : "Подобрать по автомобилю или VIN"}</summary>
+        <CarPicker catalog={catalog} cars={cars} vehicle={vehicle} vinSearch onChoose={car => {
           choose(car);
-          if (car) updateFilters("fit", myCars ? "my" : "yes");
+          if (car?.vinSource) setParams({ fit: "vin" }, { preventScrollReset: true });
+          else if (car) updateFilters("fit", myCars ? "my" : "yes");
         }} />
       </details>
       <form className="shop-search" onSubmit={event => {
@@ -522,7 +567,7 @@ export function PartsShop({ viewer }: { viewer: Viewer | null }) {
         if (query.trim()) updateFilters("q", query.trim());
       }}>
         <label>Артикул или название<input value={query} onChange={event => setQuery(event.target.value)} type="search"
-          maxLength={100} required placeholder="Например, AC-1014 или масляный фильтр" /></label>
+          maxLength={100} required placeholder="Например, 26300-35505 или масляный фильтр" /></label>
         <button className="shop-primary">Найти</button>
       </form>
       <div className="shop-filters" role="group" aria-label="Фильтры каталога">
@@ -535,17 +580,18 @@ export function PartsShop({ viewer }: { viewer: Viewer | null }) {
         <label>Сортировка<select value={sort} onChange={event => updateFilters("sort", event.target.value)}>
           <option value="">Ассортимент</option><option value="name">По названию</option><option value="price">По цене</option><option value="delivery">По сроку</option>
         </select></label>
-        <label>Применимость<select value={myCars ? "my" : compatibleOnly && vehicle ? "yes" : ""}
+        <label>Применимость<select value={myCars ? "my" : vinOnly ? "vin" : compatibleOnly && vehicle ? "yes" : ""}
           onChange={event => event.target.value === "my" ? chooseMyCars() : updateFilters("fit", event.target.value)}>
           <option value="">Для всех авто</option><option value="my">Для моих авто</option>
           {vehicle && <option value="yes">Подходящие или на проверку</option>}
+          {(vinOnly || vehicle?.vinSource) && <option value="vin">По VIN</option>}
         </select></label>
         <label className="shop-check"><input type="checkbox" checked={promotionOnly}
           onChange={event => updateFilters("promo", event.target.checked ? "yes" : "")} />Только акции</label>
         {params.size > 0 && <Link to={partsShopPath} className="shop-minor">Сбросить фильтры</Link>}
       </div>
-      {choices.length ? <section id="shop-results" className="shop-results" aria-label="Результаты подбора">
-        <p className="shop-results-count">Деталей: {choices.length}. Показаны {start + 1}–{start + currentPage.length}.</p>
+      {catalogReady && (totalParts ? <section id="shop-results" className="shop-results" aria-label="Результаты подбора">
+        <p className="shop-results-count">Деталей: {totalParts}. Показаны {start + 1}–{start + currentPage.length}.</p>
         <ul className="shop-parts" aria-label="Детали">{currentPage.map(item => <ProductCard key={item.id} part={item}
           offer={availableOffers(item, promotionOnly)[0]} vehicle={myCars ? savedSelection.find(car => forVehicle(item, car)) ?? null : vehicle}
           url={shopLink({ ...Object.fromEntries(listParams), part: item.id })} />)}</ul>
@@ -554,10 +600,10 @@ export function PartsShop({ viewer }: { viewer: Viewer | null }) {
           <span>Страница {page} из {pageCount}</span>
           {page < pageCount && <Link className="shop-secondary" to={pageLink(page + 1)}>Дальше</Link>}
         </nav>}
-      </section> : <p className="shop-empty">{myCars && !savedSelection.length
+      </section> : <p className="shop-empty">{vinOnly && !vehicle ? "Введите VIN, чтобы подобрать детали для автомобиля." : myCars && !savedSelection.length
         ? "Выберите автомобиль Hyundai или Kia, чтобы увидеть детали для него."
-        : "Деталей по этим условиям пока нет. Измените поиск или параметры автомобиля."}</p>}
-    </>)}
+        : "Деталей по этим условиям пока нет. Измените поиск или параметры автомобиля."}</p>)}
+    </>}
     {catalog && view === "garage" && <div className="shop-panel">
       <h2>Мой гараж</h2>
       {viewer?.role === "CLIENT" ? <p>Сохраните автомобиль для подбора запчастей или откройте <Link to="/garazh/">автомобили из заявок на сервис</Link>.</p> :
@@ -565,7 +611,7 @@ export function PartsShop({ viewer }: { viewer: Viewer | null }) {
       <CarPicker catalog={catalog} cars={cars} vehicle={vehicle} onChoose={choose} onSave={saveCar} canSave={viewer?.role === "CLIENT"} />
       {vehicle && <Link className="shop-secondary" to={shopLink({ fit: "yes" })}>Показать детали</Link>}
     </div>}
-    {catalog && (view === "cart" || view === "checkout") && <div className="shop-cart-layout">
+    {catalog && cartShown && !loadingCatalog && !catalogError && <div className="shop-cart-layout">
       <section className="shop-panel" aria-label="Состав заказа">
         <h2>{view === "cart" ? "Корзина" : "Состав заказа"}</h2>
         {!lines.length && <p>Корзина пуста. <Link to={partsShopPath}>Перейти в каталог</Link></p>}

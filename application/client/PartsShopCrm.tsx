@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
-  shopCategories, shopFitLabels, shopMakes, shopPhotoSets, shopStatuses, shopTransitions,
+  shopAdminPageSize, shopCategories, shopFitLabels, shopMakes, shopPhotoSets, shopStatuses, shopTransitions,
   type ShopAdmin, type ShopCategory, type ShopFit, type ShopOffer, type ShopOrder, type ShopPart,
   type ShopBrand, type ShopPickup, type ShopStatus, type ShopSupplier
 } from "../shared/parts-shop";
@@ -289,20 +289,26 @@ function CatalogueAdmin({ section }: { section: AdminSection }) {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [filters, setFilters] = useState({ search: "", category: "", page: 1 });
 
   useEffect(() => {
     const controller = new AbortController();
     setBusy(true);
     setError("");
-    void api<ShopAdmin>("shop/admin", { signal: controller.signal }).then(result => {
-      if (!controller.signal.aborted) setData(result);
-    }, problem => {
-      if (!controller.signal.aborted) setError(problem instanceof Error ? problem.message : "Не удалось загрузить каталог.");
-    }).finally(() => {
-      if (!controller.signal.aborted) setBusy(false);
-    });
-    return () => controller.abort();
-  }, [load]);
+    const query = section === "parts"
+      ? new URLSearchParams({ q: filters.search, category: filters.category, page: String(filters.page) })
+      : new URLSearchParams({ view: "metadata" });
+    const timer = window.setTimeout(() => {
+      void api<ShopAdmin>(`shop/admin?${query}`, { signal: controller.signal }).then(result => {
+        if (!controller.signal.aborted) setData(result);
+      }, problem => {
+        if (!controller.signal.aborted) setError(problem instanceof Error ? problem.message : "Не удалось загрузить каталог.");
+      }).finally(() => {
+        if (!controller.signal.aborted) setBusy(false);
+      });
+    }, filters.search ? 150 : 0);
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [filters, load, section]);
 
   function saved() {
     setNotice("Изменения сохранены.");
@@ -319,7 +325,8 @@ function CatalogueAdmin({ section }: { section: AdminSection }) {
     {busy && <p className="shop-crm-feedback" role="status">Загружаем каталог…</p>}
     {error && <p className="journal-error" role="alert">{error}</p>}
     {notice && <p className="shop-crm-feedback" role="status">{notice}</p>}
-    {data && (section === "parts" ? <ProductAdmin data={data} onSaved={saved} /> :
+    {data && (section === "parts" ? <ProductAdmin data={data} filters={filters} setFilters={setFilters}
+      busy={busy} revision={load} onSaved={saved} /> :
       <ReferenceAdmin key={section} section={section} data={data} onSaved={saved} />)}
   </>;
 }
@@ -471,21 +478,37 @@ function EstimatePriceForm({ part, onSaved }: { part: ShopPart; onSaved: () => v
   </section>;
 }
 
-function ProductAdmin({ data, onSaved }: { data: ShopAdmin; onSaved: () => void }) {
-  const [search, setSearch] = useState("");
-  const [category, setCategory] = useState<ShopCategory | "">("");
+type ProductFilters = { search: string; category: string; page: number };
+
+function ProductAdmin({ data, filters, setFilters, busy, revision, onSaved }: {
+  data: ShopAdmin; filters: ProductFilters; setFilters: (filters: ProductFilters) => void;
+  busy: boolean; revision: number; onSaved: () => void;
+}) {
   const [editor, setEditor] = useState<Editor>();
-  const selected = data.parts.find(part => part.id === editor);
-  const searchText = search.trim().toLocaleLowerCase("ru");
-  const visibleParts = data.parts.filter(part => (!category || part.category === category) &&
-    `${part.name} ${part.article} ${part.brand.name}`.toLocaleLowerCase("ru").includes(searchText));
+  const [record, setRecord] = useState<ShopPart>();
+  const [recordError, setRecordError] = useState("");
+  const selected = record?.id === editor ? record : data.parts.find(part => part.id === editor);
+  const pageCount = Math.max(1, Math.ceil(data.total / shopAdminPageSize));
+  useEffect(() => {
+    setRecordError("");
+    if (typeof editor !== "number") return;
+    const controller = new AbortController();
+    void api<ShopPart>(`shop/admin/parts/${editor}`, { signal: controller.signal }).then(part => {
+      if (!controller.signal.aborted) setRecord(part);
+    }, problem => {
+      if (!controller.signal.aborted) setRecordError(problem instanceof Error ? problem.message : "Не удалось загрузить деталь.");
+    });
+    return () => controller.abort();
+  }, [editor, revision]);
 
   return <>
     <div className="shop-crm-toolbar">
       <label className="shop-crm-search">Поиск по названию, артикулу или бренду
-        <input type="search" value={search} onChange={event => setSearch(event.currentTarget.value)} />
+        <input type="search" value={filters.search} maxLength={100}
+          onChange={event => setFilters({ ...filters, search: event.currentTarget.value, page: 1 })} />
       </label>
-      <label>Категория<select value={category} onChange={event => setCategory(event.currentTarget.value as ShopCategory | "")}>
+      <label>Категория<select value={filters.category}
+        onChange={event => setFilters({ ...filters, category: event.currentTarget.value, page: 1 })}>
         <option value="">Все категории</option>
         {categories.map(item => <option key={item} value={item}>{shopCategories[item]}</option>)}
       </select></label>
@@ -494,11 +517,11 @@ function ProductAdmin({ data, onSaved }: { data: ShopAdmin; onSaved: () => void 
       </button>
     </div>
     {!data.brands.some(brand => brand.active) && <p className="shop-crm-feedback">Чтобы добавить запчасть, сначала включите бренд в справочнике.</p>}
-    <div className="journal-panel">
-        {visibleParts.length ? <div className="journal-scroll" tabIndex={0} role="region" aria-label="Таблица запчастей">
+    <div className="journal-panel" aria-busy={busy}>
+        {data.parts.length ? <div className="journal-scroll" tabIndex={0} role="region" aria-label="Таблица запчастей">
           <table className="journal-table shop-crm-table">
             <thead><tr><th scope="col">Запчасть</th><th scope="col">Категория</th><th scope="col">Предложения</th><th scope="col">Цена для смет</th><th scope="col">Статус</th></tr></thead>
-            <tbody>{visibleParts.map(part => <tr key={part.id} data-selected={part.id === editor || undefined}
+            <tbody>{data.parts.map(part => <tr key={part.id} data-selected={part.id === editor || undefined}
               onClick={event => openFromRow(event, () => setEditor(part.id))}>
               <th scope="row">
                 <button className="shop-crm-row-link" type="button" aria-haspopup="dialog">{part.name}</button>
@@ -512,12 +535,20 @@ function ProductAdmin({ data, onSaved }: { data: ShopAdmin; onSaved: () => void 
           </table>
         </div> : <p className="journal-empty">Запчасти по этим условиям не найдены.</p>}
     </div>
+    {pageCount > 1 && <nav className="shop-crm-toolbar" aria-label="Страницы каталога CRM">
+      <button className="crm-button crm-button--plain" type="button" disabled={busy || data.page <= 1}
+        onClick={() => setFilters({ ...filters, page: data.page - 1 })}>Назад</button>
+      <span>Страница {data.page} из {pageCount} · {data.total} позиций</span>
+      <button className="crm-button crm-button--plain" type="button" disabled={busy || data.page >= pageCount}
+        onClick={() => setFilters({ ...filters, page: data.page + 1 })}>Дальше</button>
+    </nav>}
     {editor !== undefined && <ShopRecordDialog title={selected?.name ?? (editor === "new" ? "Новая запчасть" : "Карточка запчасти")}
       badge={selected && <PartOrigin original={selected.origin === "ORIGINAL"} />} close={() => setEditor(undefined)}>
         {editor === "new" || selected ? <PartForm key={editor} part={selected} brands={data.brands} onSaved={id => {
           setEditor(id);
           onSaved();
-        }} /> : <p role="status">Загружаем данные запчасти…</p>}
+        }} /> : !recordError && <p role="status">Загружаем данные запчасти…</p>}
+        {recordError && <p className="journal-error" role="alert">{recordError}</p>}
         {selected && <>
           <EstimatePriceForm part={selected} onSaved={onSaved} />
           <OfferAdmin key={selected.id} part={selected} suppliers={data.suppliers} onSaved={onSaved} />

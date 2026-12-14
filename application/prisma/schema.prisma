@@ -592,6 +592,8 @@ model ShopFit {
   fromYear Int?
   toYear   Int?
   note     String   @default("")
+  verificationRequired Boolean @default(false)
+  variant  String?
 
   @@index([partId])
 }

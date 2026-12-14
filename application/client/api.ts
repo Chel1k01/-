@@ -8,8 +8,14 @@ export class ApiError extends Error {
 export async function api<T>(path: string, options?: RequestInit): Promise<T> {
   if (pagesDemo) {
     options?.signal?.throwIfAborted();
-    const { pagesData } = await import("./pages-data");
+    const { pagesData, sampleCatalog } = await import("./pages-data");
     const key = path.split("?", 1)[0];
+    if ((!options?.method || options.method === "GET") && key.startsWith("shop/catalog")) {
+      options?.signal?.throwIfAborted();
+      const sample = sampleCatalog(path);
+      if (sample) return sample as T;
+      throw new ApiError("Эта деталь больше недоступна.", 404);
+    }
     if ((!options?.method || options.method === "GET") && Object.hasOwn(pagesData, key)) {
       options?.signal?.throwIfAborted();
       return pagesData[key] as T;

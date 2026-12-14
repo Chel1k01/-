@@ -6,7 +6,7 @@ import { api, ApiError } from "./api";
 import { Estimates } from "./Estimates";
 import { Fulfillment, WorkOrder } from "./Fulfillment";
 import { Calendar, Reports } from "./Admin";
-import { KiaInstructions } from "./KiaInstructions";
+import { VehicleInstructions } from "./VehicleInstructions";
 import { BookingAnchor, BookingChat, Notifications } from "./Communications";
 import { carName, CustomerPicker, CustomersDirectory, Garage, ServiceHistory } from "./Customers";
 import { useAppointmentSlots, VisitChanges, VisitDate, VisitTimes } from "./AppointmentSlots";
@@ -67,7 +67,7 @@ function CancelBooking({ pending, onCancel }: { pending: boolean; onCancel: (rea
     const reason = String(new FormData(event.currentTarget).get("reason") ?? "").trim();
     if (reason) onCancel(reason);
   }}>
-    <label>Причина отмены<input name="reason" required maxLength={300} autoFocus /></label>
+    <label>Причина отмены<input name="reason" required pattern={".*\\S.*"} title="Укажите причину отмены" maxLength={300} autoFocus /></label>
     <button className="btn btn-primary" disabled={pending}>Подтвердить отмену</button>
     <button className="btn btn-ghost" type="button" disabled={pending} onClick={() => setOpen(false)}>Назад</button>
   </form>;
@@ -738,7 +738,7 @@ function App() {
         <Route path="/otchety/" element={<Reports viewer={viewer} />} />
         <Route path="/sotrudniki/" element={<Staff key={sessionKey} viewer={viewer} onCurrentChanged={() => void refreshAccount()} />} />
         <Route path="/spravochniki/" element={<Navigate to="/instruktsii/" replace />} />
-        <Route path="/instruktsii/" element={<KiaInstructions key={sessionKey} viewer={viewer} />} />
+        <Route path="/instruktsii/" element={<VehicleInstructions key={sessionKey} viewer={viewer} />} />
         <Route path="/prays-list/" element={<PriceList key="work-prices" viewer={viewer} />} />
         <Route path="/posty/" element={<ServiceOperatingPage key="posts" viewer={viewer} settings="posts" />} />
         <Route path="/grafik-raboty/" element={<ServiceOperatingPage key="schedule" viewer={viewer} settings="schedule" />} />

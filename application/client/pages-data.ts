@@ -1,4 +1,4 @@
-import type { ShopBrand, ShopCatalog, ShopCategory, ShopPart } from "../shared/parts-shop";
+import { normalizeShopArticle, shopFit, shopPageSize, type ShopBrand, type ShopCatalog, type ShopCategory, type ShopPart, type ShopVehicle } from "../shared/parts-shop";
 import type { ServiceReviewFeed } from "../shared/service-reviews";
 import type { PublicService, ServiceCategory, WorkWeek } from "../shared/services";
 
@@ -27,29 +27,26 @@ export const sampleServices: PublicService[] = serviceSamples.map(([id, name, ca
 }));
 
 const original: ShopBrand = { id: 1, name: "Hyundai/Kia", active: true, original: true };
-const replacement: ShopBrand = { id: 2, name: "Учебный аналог", active: true, original: false };
+const replacement: ShopBrand = { id: 2, name: "MANN-FILTER", active: true, original: false };
 const suppliers = [
   { id: 1, name: "Демо-поставщик А", active: true },
   { id: 2, name: "Демо-поставщик Б", active: true }
 ];
-const partSamples: [string, string, ShopCategory, number][] = [
-  ["oil-filter", "Фильтр масляный", "filters", 980],
-  ["air-filter", "Фильтр воздушный", "filters", 1580],
-  ["cabin-filter", "Фильтр салона", "filters", 1250],
-  ["spark-plug", "Свеча зажигания", "ignition", 2200],
-  ["brake-pads", "Колодки тормозные", "brakes", 4900],
-  ["brake-disc", "Диск тормозной", "brakes", 5800],
-  ["suspension", "Стойка стабилизатора", "suspension", 2350],
-  ["sensor", "Датчик скорости колеса", "electrical", 4100],
-  ["wiper", "Щётка стеклоочистителя", "other", 1750]
+const partSamples: [string, string, string, ShopCategory, number, string?][] = [
+  ["26300-35505", "oil-filter", "Масляный фильтр", "filters", 1050, "W 811/80"],
+  ["28113-H8100", "air-filter", "Воздушный фильтр двигателя", "filters", 1740, "C 26 048"],
+  ["97133-D1000", "cabin-filter", "Салонный фильтр", "filters", 1430, "CU 23 019"],
+  ["18855-10061", "spark-plug", "Свеча зажигания для 1,6 MPI", "ignition", 680],
+  ["58101-H5A25", "brake-pads", "Комплект передних тормозных колодок", "brakes", 4750],
+  ["51712-C8000", "brake-disc", "Передний тормозной диск", "brakes", 3880]
 ];
-const originals: ShopPart[] = partSamples.map(([photoSet, name, category, price], index) => ({
-  id: index + 1, name, article: "DEMO-" + (101 + index), brand: original, category,
-  origin: "ORIGINAL", description: "Пример позиции для демонстрации каталога.",
-  active: true, demo: true, photoSet, analogIds: [101 + index],
+const originals: ShopPart[] = partSamples.map(([article, photoSet, name, category, price, alternative], index) => ({
+  id: index + 1, name, article, brand: original, category,
+  origin: "ORIGINAL", description: "Артикул сверен по каталогу. Цена и наличие приведены для учебного магазина.",
+  active: true, demo: false, photoSet, analogIds: alternative ? [101 + index] : [],
   fits: [
-    { make: "Kia", model: "Rio", fromYear: 2017, toYear: 2022, note: "Учебные данные о применимости" },
-    { make: "Hyundai", model: "Solaris", fromYear: 2017, toYear: 2022, note: "Учебные данные о применимости" }
+    { make: "Kia", model: "Rio", fromYear: 2017, toYear: index >= 4 ? 2020 : 2022, note: "Сверьте модификацию и номер детали.", verificationRequired: true },
+    { make: "Hyundai", model: "Solaris", fromYear: 2017, toYear: index >= 3 ? 2020 : 2022, note: "Сверьте модификацию и номер детали.", verificationRequired: true }
   ],
   offers: suppliers.map((supplier, offer) => ({
     id: 100 + index * 2 + offer, supplier, price: price + offer * 180,
@@ -57,12 +54,52 @@ const originals: ShopPart[] = partSamples.map(([photoSet, name, category, price]
     stock: 3 + offer, deliveryDays: offer + 1, active: true
   }))
 }));
-const alternatives: ShopPart[] = originals.map((part, index) => ({
-  ...part, id: 101 + index, name: part.name + " (аналог)", article: "DEMO-A" + (101 + index), brand: replacement,
-  origin: "ANALOG", analogIds: [], offers: [{ ...part.offers[0], id: 501 + index,
-    price: Math.round(part.offers[0].price * 0.72), compareAtPrice: null }]
-}));
-const shopCatalog: ShopCatalog = { parts: originals, alternativeParts: alternatives, brands: [original, replacement], pickupPoints: [] };
+const alternatives: ShopPart[] = originals.flatMap((part, index) => {
+  const article = partSamples[index][5];
+  return article ? [{
+    ...part, id: 101 + index, name: part.name, article, brand: replacement,
+    origin: "ANALOG", analogIds: [], offers: [{ ...part.offers[0], id: 501 + index,
+      price: Math.round(part.offers[0].price * 0.72), compareAtPrice: null }]
+  }] : [];
+});
+export function sampleCatalog(path: string) {
+  const [route, query] = path.split("?", 2);
+  const params = new URLSearchParams(query);
+  if (route.startsWith("shop/catalog/parts/")) {
+    const part = [...originals, ...alternatives].find(part => part.id === Number(route.split("/").at(-1)));
+    if (!part) return undefined;
+    return { part, alternatives: alternatives.filter(candidate => part.analogIds.includes(candidate.id)) };
+  }
+  if (route !== "shop/catalog") return undefined;
+  const q = params.get("q")?.trim().toLowerCase() ?? "";
+  const article = normalizeShopArticle(q);
+  const promo = params.get("promo") === "yes";
+  const cars: ShopVehicle[] = JSON.parse(params.get("vehicles") ?? "[]");
+  const filter = params.get("fit");
+  const offers = (part: ShopPart) => part.offers.filter(offer => offer.stock > 0 &&
+    (!promo || (offer.compareAtPrice ?? 0) > offer.price));
+  const items = [...originals, ...alternatives.filter(part => normalizeShopArticle(part.article) === article)];
+  const results = params.get("view") === "metadata" ? [] : items.filter(part => {
+    if (q && !`${part.article} ${part.name} ${part.brand.name}`.toLowerCase().includes(q) &&
+        !(article.length >= 3 && normalizeShopArticle(part.article).includes(article))) return false;
+    if (params.get("category") && params.get("category") !== part.category) return false;
+    if (params.get("brand") && params.get("brand") !== String(part.brand.id)) return false;
+    if (promo && !offers(part).length) return false;
+    return filter === "my" || filter === "yes" && cars.length
+      ? cars.some(car => shopFit(part.fits, car) !== "MISMATCH") : true;
+  });
+  const sort = params.get("sort");
+  if (sort === "name") results.sort((first, second) => first.name.localeCompare(second.name, "ru"));
+  if (sort === "delivery" || sort === "price") {
+    const key = sort === "delivery" ? "deliveryDays" : "price";
+    const metric = (part: ShopPart) => Math.min(Infinity, ...offers(part).map(offer => offer[key]));
+    results.sort((first, second) => metric(first) - metric(second) || first.name.localeCompare(second.name, "ru"));
+  }
+  return {
+    parts: results.slice(0, shopPageSize), page: 1, total: results.length, brands: [original, replacement],
+    pickupPoints: [], models: { Hyundai: ["Solaris"], Kia: ["Rio"] }
+  } satisfies ShopCatalog;
+}
 const serviceReviews: ServiceReviewFeed = {
   rating: 5, reviewCount: 3, servicedClients: 0, showcaseClientCount: 3,
   reviews: [
@@ -79,7 +116,6 @@ const week: WorkWeek = Array.from({ length: 7 }, () => ({ start: 10, end: 22 }))
 export const pagesData: Record<string, unknown> = {
   account: { account: null },
   services: sampleServices,
-  "shop/catalog": shopCatalog,
   "service-reviews": serviceReviews,
   "work-schedule": { week }
 };

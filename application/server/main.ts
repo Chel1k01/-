@@ -24,7 +24,7 @@ import { CustomerImportController } from "./customer-import";
 import { QuestionsController } from "./questions";
 import { ServiceReviewsController } from "./service-reviews";
 import { PartsShopController } from "./parts-shop";
-import { KiaInstructionsController } from "./kia-instructions";
+import { VehicleInstructionsController } from "./vehicle-instructions";
 import { seedDemoWorkshop } from "./demo-workshop";
 import { seedDemoCalendar } from "./demo-calendar";
 import { seedDemoQuestions } from "./demo-questions";
@@ -722,7 +722,7 @@ class BookingsController {
 }
 
 @Module({
-  controllers: [BookingsController, CatalogController, OperatingController, EstimatesController, FulfillmentController, AdminReportsController, CommunicationsController, CustomersController, StaffController, AuditController, CustomerImportController, QuestionsController, ServiceReviewsController, PartsShopController, KiaInstructionsController],
+  controllers: [BookingsController, CatalogController, OperatingController, EstimatesController, FulfillmentController, AdminReportsController, CommunicationsController, CustomersController, StaffController, AuditController, CustomerImportController, QuestionsController, ServiceReviewsController, PartsShopController, VehicleInstructionsController],
   providers: [ReminderScheduler]
 })
 class AppModule {}

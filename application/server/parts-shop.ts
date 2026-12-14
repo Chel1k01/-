@@ -1,16 +1,18 @@
 import {
-  BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header,
+  BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, HttpCode,
   NotFoundException, Param, ParseIntPipe, Patch, Post, Query, Req, Res
 } from "@nestjs/common";
 import { Prisma, type Supplier } from "@prisma/client";
 import type { Request, Response } from "express";
 import {
-  shopCategories, shopFit, shopMakes, shopPhotoSets, shopStatuses, shopTransitions,
+  isShopVehicleVariant, shopAdminPageSize, shopCategories, shopFit, shopMakes, shopPageSize, shopPhotoSets, shopStatuses, shopTransitions,
   type ShopAdmin, type ShopCatalog, type ShopCategory, type ShopFit, type ShopFitStatus,
-  type ShopMake, type ShopOrder, type ShopPart, type ShopStatus, type ShopSupplier, type ShopVehicle
+  type ShopMake, type ShopOrder, type ShopPart, type ShopPartDetails, type ShopStatus, type ShopSupplier, type ShopVehicle, type ShopVinLookup
 } from "../shared/parts-shop";
 import { currentAccount, db, guestToken } from "./auth";
 import { normalizedPhone } from "./customers";
+import { catalogModels, catalogPage } from "./shop-catalog-query";
+import { lookupApprovedType, lookupVpic, normalizeShopVin } from "./shop-vin";
 
 type Input = Record<string, unknown>;
 const reference = { id: true, name: true, active: true } as const;
@@ -91,11 +93,19 @@ function carInput(data: unknown): ShopVehicle {
   const { make, model, year, vin } = data as Input;
   const code = text(vin, "VIN", 17, true).toUpperCase();
   if (code && !/^[A-HJ-NPR-Z0-9]{17}$/.test(code)) throw new BadRequestException("VIN должен содержать 17 латинских букв и цифр.");
-  return { make: carMake(make), model: text(model, "Модель", 70), year: optionalYear(year, "Год выпуска"), vin: code || null };
+  return withApprovedVariant({ make: carMake(make), model: text(model, "Модель", 70), year: optionalYear(year, "Год выпуска"), vin: code || null });
+}
+
+function withApprovedVariant(car: ShopVehicle): ShopVehicle {
+  const approved = car.vin && lookupApprovedType(car.vin.toUpperCase());
+  if (!approved || !approved.variant || approved.make !== car.make) return car;
+  return { ...car, make: approved.make, model: approved.model, year: approved.year, variant: approved.variant };
 }
 
 function fitView(fits: Prisma.ShopFitGetPayload<object>[]): ShopFit[] {
-  return fits.map(({ make, model, fromYear, toYear, note }) => ({ make: make as ShopMake, model, fromYear, toYear, note }));
+  return fits.map(({ make, model, fromYear, toYear, note, verificationRequired, variant }) =>
+    ({ make: make as ShopMake, model, fromYear, toYear, note, verificationRequired,
+      ...(isShopVehicleVariant(variant) && { variant }) }));
 }
 
 function partView(part: Prisma.ShopPartGetPayload<{ include: typeof partDetails }>, publicOnly: boolean): ShopPart {
@@ -116,7 +126,8 @@ function orderView(order: Prisma.ShopOrderGetPayload<{ include: typeof orderDeta
     vehicleYear, vehicleVin, note, managerNote, createdAt, updatedAt, items, history } = order;
   return {
     id, revision, status, method, name, phone, pickup, address, note, managerNote,
-    vehicle: vehicleMake && vehicleModel ? { make: vehicleMake as ShopMake, model: vehicleModel, year: vehicleYear, vin: vehicleVin } : null,
+    vehicle: vehicleMake && vehicleModel
+      ? withApprovedVariant({ make: vehicleMake as ShopMake, model: vehicleModel, year: vehicleYear, vin: vehicleVin }) : null,
     total: order.total.toNumber(), createdAt: createdAt.toISOString(), updatedAt: updatedAt.toISOString(),
     items: items.map(({ id, name, article, brand, supplier, unitPrice, quantity, deliveryDays, compatibility }) =>
       ({ id, name, article, brand, supplier, unitPrice: unitPrice.toNumber(), quantity, deliveryDays, compatibility: compatibility as ShopFitStatus })),
@@ -126,6 +137,7 @@ function orderView(order: Prisma.ShopOrderGetPayload<{ include: typeof orderDeta
 
 function coversFit(analog: ShopFit, source: ShopFit) {
   return analog.make === source.make && analog.model.toLowerCase() === source.model.toLowerCase() &&
+    (!analog.variant || analog.variant === source.variant) &&
     (analog.fromYear === null || (source.fromYear !== null && analog.fromYear <= source.fromYear)) &&
     (analog.toYear === null || (source.toYear !== null && analog.toYear >= source.toYear));
 }
@@ -143,25 +155,18 @@ function eligibleAnalogs(part: ShopPart, ids: number[], viewById: Map<number, Sh
   }).sort((first, second) => first.price - second.price || first.id - second.id).map(item => item.id);
 }
 
-async function shopCatalog(publicOnly: boolean): Promise<ShopCatalog> {
-  const active = publicOnly ? true : undefined;
-  const [parts, brands, pickupPoints] = await Promise.all([
-    db.shopPart.findMany({
-      where: { active, brand: { active } }, include: partDetails, orderBy: [{ name: "asc" }, { id: "asc" }]
-    }),
-    db.shopBrand.findMany({ where: { active }, select: brandReference, orderBy: [{ original: "desc" }, { name: "asc" }] }),
-    db.shopPickup.findMany({ where: { active }, orderBy: { name: "asc" } })
-  ]);
-  const views = parts.map(row => ({ row, part: partView(row, publicOnly) }));
-  const viewById = new Map(views.map(({ part }) => [part.id, part]));
-  const mainParts: ShopPart[] = [];
-  const alternativeParts: ShopPart[] = [];
-  for (const { row, part } of views) {
-    part.analogIds = eligibleAnalogs(part, row.analogLinks.map(link => link.analogId), viewById);
-    (publicOnly && row.analogOnly ? alternativeParts : mainParts).push(part);
-  }
-  const visibleBrands = new Set(mainParts.map(part => part.brand.id));
-  return { parts: mainParts, alternativeParts, brands: publicOnly ? brands.filter(brand => visibleBrands.has(brand.id)) : brands, pickupPoints };
+const publicPart = {
+  active: true, brand: { active: true }, ...(process.env.SHOP_DEMO_CATALOG !== "true" && { demo: false })
+} satisfies Prisma.ShopPartWhereInput;
+
+async function partsPage(query: Parameters<typeof catalogPage>[0], publicOnly: boolean) {
+  const { ids, page, total } = await catalogPage(query, publicOnly ? shopPageSize : shopAdminPageSize, publicOnly);
+  if (!ids.length) return { parts: [], page, total };
+  const rows = await db.shopPart.findMany({
+    where: { id: { in: ids }, ...(publicOnly ? publicPart : {}) }, include: partDetails
+  });
+  const byId = new Map(rows.map(row => [row.id, partView(row, publicOnly)]));
+  return { parts: ids.flatMap(id => byId.get(id) ?? []), page, total };
 }
 
 async function customerScope(request: Request, response: Response) {
@@ -220,7 +225,10 @@ function fitInput(value: unknown) {
     const fromYear = optionalYear(item.fromYear, "Год с");
     const toYear = optionalYear(item.toYear, "Год по");
     if (fromYear !== null && toYear !== null && fromYear > toYear) throw new BadRequestException("Начальный год должен быть не позже конечного.");
-    return { make: carMake(item.make), model: text(item.model, "Модель", 70), fromYear, toYear, note: text(item.note, "Основание применимости", 300, true) };
+    if (item.variant != null && !isShopVehicleVariant(item.variant)) throw new BadRequestException("Проверьте модификацию автомобиля.");
+    return { make: carMake(item.make), model: text(item.model, "Модель", 70), fromYear, toYear,
+      note: text(item.note, "Основание применимости", 300, true), verificationRequired: item.verificationRequired === true,
+      variant: item.variant ?? null };
   });
 }
 
@@ -228,8 +236,49 @@ function fitInput(value: unknown) {
 export class PartsShopController {
   @Get("catalog")
   @Header("Cache-Control", "no-store")
-  catalog() {
-    return shopCatalog(true);
+  async catalog(@Query() query: Parameters<typeof catalogPage>[0]): Promise<ShopCatalog> {
+    const [page, brands, pickupPoints, models] = await Promise.all([
+      query.view === "metadata" ? { parts: [], page: 1, total: 0 } : partsPage(query, true),
+      db.shopBrand.findMany({
+        where: { active: true, parts: { some: { ...publicPart, analogOnly: false } } },
+        select: brandReference, orderBy: [{ original: "desc" }, { name: "asc" }]
+      }),
+      db.shopPickup.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+      catalogModels()
+    ]);
+    return { ...page, brands, pickupPoints, models };
+  }
+
+  @Get("catalog/parts/:id")
+  @Header("Cache-Control", "no-store")
+  async part(@Param("id", ParseIntPipe) id: number): Promise<ShopPartDetails> {
+    numberIn(id, "Номер детали");
+    const row = await db.shopPart.findFirst({ where: { id, ...publicPart }, include: partDetails });
+    if (!row) throw new NotFoundException("Эта деталь больше недоступна.");
+    const part = partView(row, true);
+    if (!row.analogLinks.length) return { part, alternatives: [] };
+    const ids = row.analogLinks.map(link => link.analogId);
+    const candidates = await db.shopPart.findMany({
+      where: { id: { in: ids }, ...publicPart }, include: partDetails
+    });
+    const byId = new Map(candidates.map(candidate => [candidate.id, partView(candidate, true)]));
+    part.analogIds = eligibleAnalogs(part, ids, byId);
+    return { part, alternatives: part.analogIds.map(id => byId.get(id)!) };
+  }
+
+  @Get("catalog/cart")
+  @Header("Cache-Control", "no-store")
+  async cartParts(@Query("offers") raw: string | undefined) {
+    if (!raw) return [];
+    if (typeof raw !== "string" || raw.length > 220) throw new BadRequestException("Проверьте позиции корзины.");
+    const ids = [...new Set(raw.split(",").map(value => numberIn(Number(value), "Предложение")))];
+    if (ids.length > lineLimit) throw new BadRequestException("Проверьте позиции корзины.");
+    const where = { id: { in: ids }, active: true, supplier: { active: true } };
+    const parts = await db.shopPart.findMany({
+      where: { ...publicPart, offers: { some: where } },
+      include: { ...partDetails, offers: { ...partDetails.offers, where } }
+    });
+    return parts.map(part => partView(part, true));
   }
 
   @Get("vehicles")
@@ -241,21 +290,43 @@ export class PartsShopController {
       where: { customer: { accountId: account.id }, OR: shopMakes.map(make => ({ make: { equals: make, mode: "insensitive" } })) },
       select: { id: true, make: true, model: true, year: true, vin: true }, orderBy: { id: "asc" }
     });
-    return cars.map(car => ({ ...car, make: carMake(car.make) }));
+    return cars.map(car => ({ ...withApprovedVariant({ ...car, make: carMake(car.make) }), id: car.id }));
   }
 
   @Post("vehicles")
   async saveVehicle(@Req() request: Request, @Body() body: unknown) {
     const account = await currentAccount(request);
     if (account?.role !== "CLIENT") throw new ForbiddenException("Войдите как клиент, чтобы сохранить автомобиль.");
-    const car = carInput(body);
+    const { variant, ...car } = carInput(body);
     const customer = await db.customer.findUnique({ where: { accountId: account.id }, select: { id: true } });
     if (!customer) throw new NotFoundException("Карточка клиента не найдена.");
     if (!car.vin) return db.vehicle.create({ data: { ...car, customerId: customer.id } });
-    return db.vehicle.upsert({
+    const saved = await db.vehicle.upsert({
       where: { customerId_vin: { customerId: customer.id, vin: car.vin } },
       create: { ...car, customerId: customer.id }, update: car
     });
+    return { ...saved, ...(variant && { variant }) };
+  }
+
+  @Post("vehicles/vin")
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async findVehicleByVin(@Req() request: Request, @Body() body: Input | undefined): Promise<ShopVinLookup> {
+    const vin = normalizeShopVin(body?.vin);
+    const approved = lookupApprovedType(vin);
+    const account = await currentAccount(request);
+    if (account?.role === "CLIENT") {
+      const saved = await db.vehicle.findFirst({
+        where: { vin, customer: { accountId: account.id } }, select: { id: true, make: true, model: true, year: true }
+      });
+      const make = saved && shopMakes.find(item => item.toLowerCase() === saved.make.trim().toLowerCase());
+      if (saved && make && saved.model.trim() && saved.year && saved.year >= 1980 && saved.year <= currentYear()) {
+        if (approved?.variant && approved.make === make) return { source: "garage", vehicle: { ...approved, id: saved.id } };
+        return { source: "garage", vehicle: { ...saved, make, year: saved.year } };
+      }
+    }
+    if (approved) return { source: "type-approval", vehicle: approved };
+    return { source: "vpic", vehicle: await lookupVpic(vin) };
   }
 
   @Get("orders")
@@ -300,7 +371,7 @@ export class PartsShopController {
         let total = new Prisma.Decimal(0);
         for (const entry of cart) {
           const offer = await tx.shopOffer.findFirst({
-            where: { id: entry.offerId, active: true, supplier: { active: true }, part: { active: true, brand: { active: true } } },
+            where: { id: entry.offerId, active: true, supplier: { active: true }, part: publicPart },
             include: { part: { include: { brand: true, fits: true } }, supplier: true }
           });
           if (!offer || !offer.price.equals(entry.price) || offer.stock < entry.quantity) {
@@ -386,10 +457,24 @@ export class PartsShopController {
 
   @Get("admin")
   @Header("Cache-Control", "no-store")
-  async admin(@Req() request: Request): Promise<ShopAdmin> {
+  async admin(@Req() request: Request, @Query() query: Parameters<typeof catalogPage>[0]): Promise<ShopAdmin> {
     await staffAccess(request, true);
-    const [catalog, suppliers] = await Promise.all([shopCatalog(false), db.supplier.findMany({ orderBy: { name: "asc" } })]);
-    return { ...catalog, suppliers: suppliers.map(supplierView) };
+    const [page, brands, pickupPoints, suppliers] = await Promise.all([
+      query.view === "metadata" ? { parts: [], page: 1, total: 0 } : partsPage(query, false),
+      db.shopBrand.findMany({ select: brandReference, orderBy: [{ original: "desc" }, { name: "asc" }] }),
+      db.shopPickup.findMany({ orderBy: { name: "asc" } }),
+      db.supplier.findMany({ orderBy: { name: "asc" } })
+    ]);
+    return { ...page, brands, pickupPoints, suppliers: suppliers.map(supplierView) };
+  }
+
+  @Get("admin/parts/:id")
+  @Header("Cache-Control", "no-store")
+  async adminPart(@Req() request: Request, @Param("id", ParseIntPipe) id: number) {
+    await staffAccess(request, true);
+    const part = await db.shopPart.findUnique({ where: { id }, include: partDetails });
+    if (!part) throw new NotFoundException("Деталь не найдена.");
+    return partView(part, false);
   }
 
   @Patch("admin/parts/:id/estimate-price")

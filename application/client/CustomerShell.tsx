@@ -237,7 +237,7 @@ export function CustomerFooter({ homeCatalogReady }: { homeCatalogReady: boolean
         <FooterColumn title="Каталог">
           <ul className="customer-footer-links">
             <li><Link to="/avtozapchasti/">Каталог запчастей</Link></li>
-            <li><Link to="/avtozapchasti/#podbor">Подбор по автомобилю</Link></li>
+            <li><Link to="/avtozapchasti/#podbor">Подбор по {pagesDemo ? "автомобилю" : "VIN"}</Link></li>
             {!pagesDemo && <li><Link to="/avtozapchasti/?view=garage">Автомобили Hyundai и Kia</Link></li>}
             <li><button type="button" onClick={() => setCatalogNotice("Наличие оригинальных деталей и аналогов уточняется по артикулу.")}>Оригинал и аналоги</button></li>
             <li><Link to="/avtozapchasti/?promo=yes">Акции</Link></li>
