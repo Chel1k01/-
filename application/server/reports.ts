@@ -1,8 +1,9 @@
 import { BadRequestException, Controller, ForbiddenException, Get, Query, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { Workbook } from "exceljs";
-import { bookingServiceName, stages, type CalendarData, type ReportData } from "../shared/services";
-import { currentAccount, db } from "./auth";
+import { bookingServiceName, roleLabels, stages, type CalendarData, type ReportData } from "../shared/services";
+import { db } from "./auth";
+import { requireCrmSection } from "./crm-access";
 import { dateKeys, hoursForDay, postHoursForDay, postScheduleAt, schedulesThrough, servicePostsForDay } from "./operating";
 import { renderReportPdf, type ReportTable } from "./report-pdf";
 
@@ -13,10 +14,6 @@ function dayStart(value: unknown) {
   const utc = new Date(`${value}T00:00:00Z`);
   if (Number.isNaN(utc.getTime()) || utc.toISOString().slice(0, 10) !== value) throw new BadRequestException("Укажите корректную дату.");
   return new Date(`${value}T00:00:00+03:00`);
-}
-
-async function requireAdmin(request: Request) {
-  if ((await currentAccount(request))?.role !== "ADMIN") throw new ForbiddenException("Раздел доступен администратору.");
 }
 
 async function report(from: string, to: string): Promise<ReportData> {
@@ -54,8 +51,8 @@ async function report(from: string, to: string): Promise<ReportData> {
     schedulesThrough(to),
     db.auditEvent.groupBy({
       by: ["actorId"], _count: { _all: true },
-      where: { createdAt: dateRange, actorId: { not: null }, actorRole: { in: ["ADMIN", "RECEPTIONIST", "MECHANIC"] },
-        action: { notIn: ["LOGIN", "LOGIN_REJECTED", "REGISTER", "ROLE_SWITCH"] } }
+      where: { createdAt: dateRange, bookingId: { not: null }, actorId: { not: null },
+        actorRole: { in: ["ADMIN", "RECEPTIONIST", "MECHANIC"] } }
     }),
     db.serviceReview.findMany({ where: { status: "PUBLISHED", createdAt: dateRange }, select: { createdAt: true, rating: true } })
   ]);
@@ -140,11 +137,50 @@ function tables(data: ReportData): ReportTable[] {
 async function workbook(data: ReportData) {
   const book = new Workbook();
   book.creator = "АвтоКонтур";
-  for (const { title, headers, widths, rows } of tables(data)) {
+  const [summary, services, statuses, posts, mechanics, cancellations] = tables(data);
+  const postHours = data.byPost.reduce((total, row) => total + row.hours, 0);
+  const postCapacity = data.byPost.reduce((total, row) => total + row.capacity, 0);
+  const sheets: (Pick<ReportTable, "title" | "headers" | "widths"> & {
+    rows: (string | number | Date | null)[][];
+    formats?: Record<number, string>;
+  })[] = [
+    { ...summary, widths: [36, 20], rows: [
+      ...summary.rows,
+      ["Опубликованные отзывы", data.reviews.count],
+      ["Средняя оценка (из 5)", data.reviews.rating ?? "—"],
+      ["Назначено на посты, ч", postHours],
+      ["Доступно на постах, ч", postCapacity],
+      ["Общая загрузка постов", postCapacity ? postHours / postCapacity : null]
+    ] },
+    services,
+    { ...statuses, headers: [...statuses.headers, "Доля, %"], widths: [...statuses.widths, 15], formats: { 3: "0.0%" },
+      rows: data.byStage.map(({ label, count }) => [label, count, data.visits ? count / data.visits : null]) },
+    { ...posts, headers: [...posts.headers, "Загрузка, %"], widths: [...posts.widths, 17], formats: { 4: "0.0%" },
+      rows: data.byPost.map(({ label, hours, capacity }) => [label, hours, capacity, capacity ? hours / capacity : null]) },
+    mechanics,
+    cancellations,
+    { title: "Динамика по дням", headers: ["Дата (МСК)", "Заявки по дате визита", "Выручка, ₽", "Опубликованные отзывы"],
+      widths: [16, 25, 20, 27], formats: { 1: "dd.mm.yyyy", 3: "#,##0.00" },
+      rows: data.timeline.map(({ day, visits, revenue, reviews }) => [new Date(`${day}T00:00:00Z`), visits, revenue, reviews]) },
+    { title: "Активность сотрудников", headers: ["ID", "Сотрудник", "Роль", "Действия по заявкам", "Назначено часов", "Завершённые работы"],
+      widths: [10, 32, 24, 24, 20, 23],
+      rows: data.activity.map(({ id, label, role, events, hours, completed }) => [id, label, roleLabels[role], events, hours, completed]) }
+  ];
+  for (const { title, headers, widths, rows, formats } of sheets) {
     const tab = book.addWorksheet(title, { views: [{ state: "frozen", ySplit: 1 }] });
     tab.columns = widths.map(width => ({ width }));
-    tab.addRow(headers).font = { bold: true };
+    const header = tab.addRow(headers);
+    header.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    header.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A5F" } };
+    header.height = 21;
     tab.addRows(rows);
+    tab.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: headers.length } };
+    for (const [column, format] of Object.entries(formats ?? {})) tab.getColumn(Number(column)).numFmt = format;
+    if (title === summary.title) {
+      tab.getCell("B5").numFmt = "#,##0.00";
+      tab.getCell("B9").numFmt = "0.0";
+      tab.getCell("B12").numFmt = "0.0%";
+    }
   }
   return Buffer.from(await book.xlsx.writeBuffer());
 }
@@ -153,7 +189,18 @@ async function workbook(data: ReportData) {
 export class AdminReportsController {
   @Get("calendar")
   async calendar(@Query("day") day: string, @Req() request: Request, @Res({ passthrough: true }) response: Response): Promise<CalendarData> {
-    await requireAdmin(request);
+    await requireCrmSection(request, "calendar");
+    return this.calendarData(day, response);
+  }
+
+  @Get("journal/calendar")
+  async assignmentCalendar(@Query("day") day: string, @Req() request: Request, @Res({ passthrough: true }) response: Response): Promise<CalendarData> {
+    const account = await requireCrmSection(request, "journal");
+    if (account.role !== "ADMIN") throw new ForbiddenException("Календарь назначения доступен администратору.");
+    return this.calendarData(day, response);
+  }
+
+  private async calendarData(day: string, response: Response): Promise<CalendarData> {
     dayStart(day);
     response.setHeader("Cache-Control", "no-store");
     const [rows, mechanics, posts, schedule] = await Promise.all([
@@ -184,24 +231,24 @@ export class AdminReportsController {
 
   @Get("reports")
   async summary(@Query("from") from: string, @Query("to") to: string, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
-    await requireAdmin(request);
+    await requireCrmSection(request, "reports");
     response.setHeader("Cache-Control", "no-store");
     return report(from, to);
   }
 
   @Get("reports/xlsx")
   async export(@Query("from") from: string, @Query("to") to: string, @Req() request: Request, @Res() response: Response) {
-    await requireAdmin(request);
+    await requireCrmSection(request, "reports");
     const data = await report(from, to);
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    response.setHeader("Content-Disposition", `attachment; filename="viktor-report-${data.from}-${data.to}.xlsx"`);
+    response.setHeader("Content-Disposition", `attachment; filename="autocontour-report-${data.from}-${data.to}.xlsx"`);
     response.send(await workbook(data));
   }
 
   @Get("reports/pdf")
   async exportPdf(@Query("from") from: string, @Query("to") to: string, @Req() request: Request, @Res() response: Response) {
-    await requireAdmin(request);
+    await requireCrmSection(request, "reports");
     const data = await report(from, to);
     const result = await renderReportPdf(data.from, data.to, tables(data));
     response.setHeader("Cache-Control", "no-store");

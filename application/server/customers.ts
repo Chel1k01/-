@@ -7,7 +7,8 @@ import type { Request, Response } from "express";
 import { Workbook } from "exceljs";
 import { shopStatuses, type ShopFitStatus } from "../shared/parts-shop";
 import { bookingServiceName, stages, type CustomerDirectoryDetail, type CustomerDirectoryPage, type DirectoryCustomer } from "../shared/services";
-import { currentAccount, db } from "./auth";
+import { crmSectionsFor, currentAccount, db } from "./auth";
+import { checkCrmSection, requireCrmSection } from "./crm-access";
 
 export const vehicleFields = { id: true, make: true, model: true, plate: true, vin: true, mileage: true } as const;
 export const customerFields = {
@@ -33,14 +34,6 @@ async function signedIn(request: Request) {
   const account = await currentAccount(request);
   if (!account) throw new UnauthorizedException("Войдите в учётную запись.");
   return account;
-}
-
-function isStaff(account: Account) {
-  return account.role === "RECEPTIONIST" || account.role === "ADMIN";
-}
-
-async function requireDirectoryStaff(request: Request) {
-  if (!isStaff(await signedIn(request))) throw new ForbiddenException("Справочник доступен администратору и приёмщику.");
 }
 
 function customerSearch(value: unknown): Prisma.CustomerWhereInput {
@@ -156,10 +149,12 @@ async function sendDirectoryWorkbook(response: Response, book: Workbook, filenam
   response.setHeader("Cache-Control", "no-store");
   response.send(data);
 }
-async function checkCustomer(id: number, account: Account) {
-  if (!isStaff(account) && account.role !== "CLIENT") throw new ForbiddenException();
+async function checkCustomer(id: number, account: Account, allowManualRead = false) {
+  if (account.role !== "CLIENT") {
+    await checkCrmSection(account, allowManualRead ? ["customers", "manualBooking"] : "customers");
+  }
   const row = await db.customer.findFirst({
-    where: { id, ...(isStaff(account) ? {} : { accountId: account.id }) },
+    where: { id, ...(account.role === "CLIENT" ? { accountId: account.id } : {}) },
     select: { id: true, accountId: true }
   });
   if (!row) throw new NotFoundException("Карточка клиента не найдена.");
@@ -217,14 +212,14 @@ export class CustomersController {
   @Get("customers")
   @Header("Cache-Control", "no-store")
   async list(@Query("q") q: string | undefined, @Req() request: Request) {
-    await requireDirectoryStaff(request);
+    await requireCrmSection(request, ["customers", "manualBooking"]);
     return db.customer.findMany({ where: customerSearch(q), select: customerFields, orderBy: directoryOrder, take: 50 });
   }
 
   @Get("customers/directory")
   @Header("Cache-Control", "no-store")
   async directory(@Req() request: Request, @Query("q") q: unknown, @Query("page") rawPage: unknown): Promise<CustomerDirectoryPage> {
-    await requireDirectoryStaff(request);
+    await requireCrmSection(request, "customers");
     const requested = typeof rawPage === "string" && /^\d+$/.test(rawPage) ? Number(rawPage) : 1;
     const where = customerSearch(q);
     return db.$transaction(async tx => {
@@ -239,7 +234,7 @@ export class CustomersController {
 
   @Get("customers/export.xlsx")
   async exportDirectory(@Req() request: Request, @Res() response: Response) {
-    await requireDirectoryStaff(request);
+    await requireCrmSection(request, "customers");
     const customers = await db.customer.findMany({ select: directoryFields, orderBy: directoryOrder });
     await sendDirectoryWorkbook(response, directoryWorkbook(customers.map(directoryView)), "autocontour-customers.xlsx");
   }
@@ -247,13 +242,13 @@ export class CustomersController {
   @Get("customers/:id/directory")
   @Header("Cache-Control", "no-store")
   async directoryDetails(@Param("id", ParseIntPipe) id: number, @Req() request: Request) {
-    await requireDirectoryStaff(request);
+    await requireCrmSection(request, "customers");
     return customerDirectoryDetail(id);
   }
 
   @Get("customers/:id/export.xlsx")
   async exportCustomer(@Param("id", ParseIntPipe) id: number, @Req() request: Request, @Res() response: Response) {
-    await requireDirectoryStaff(request);
+    await requireCrmSection(request, "customers");
     const detail = await customerDirectoryDetail(id);
     await sendDirectoryWorkbook(response, directoryWorkbook([detail], detail), `autocontour-customer-${id}.xlsx`);
   }
@@ -261,13 +256,13 @@ export class CustomersController {
   @Get("customers/:id")
   @Header("Cache-Control", "no-store")
   async get(@Param("id", ParseIntPipe) id: number, @Req() request: Request) {
-    await checkCustomer(id, await signedIn(request));
+    await checkCustomer(id, await signedIn(request), true);
     return db.customer.findUniqueOrThrow({ where: { id }, select: customerFields });
   }
 
   @Post("customers")
   async create(@Body() body: Record<string, unknown>, @Req() request: Request) {
-    if (!isStaff(await signedIn(request))) throw new ForbiddenException();
+    await requireCrmSection(request, "customers");
     const data = customerInput(body);
     return db.$transaction(async tx => {
       await lockDirectory(tx);
@@ -304,8 +299,8 @@ export class CustomersController {
   @Patch("vehicles/:id")
   async editVehicle(@Param("id", ParseIntPipe) id: number, @Body() body: Record<string, unknown>, @Req() request: Request) {
     const account = await signedIn(request);
-    if (!isStaff(account) && account.role !== "CLIENT") throw new ForbiddenException();
-    const where = { id, ...(isStaff(account) ? {} : { customer: { accountId: account.id } }) };
+    if (account.role !== "CLIENT") await checkCrmSection(account, "customers");
+    const where = { id, ...(account.role === "CLIENT" ? { customer: { accountId: account.id } } : {}) };
     const data = vehicleInput(body);
     try {
       return await db.$transaction(async tx => {
@@ -323,9 +318,13 @@ export class CustomersController {
   @Header("Cache-Control", "no-store")
   async history(@Param("id", ParseIntPipe) id: number, @Req() request: Request) {
     const account = await signedIn(request);
-    const mechanicScope = account.role === "MECHANIC" ? { mechanicId: account.id } : {};
-    const scope = isStaff(account) ? {} : account.role === "CLIENT" ? { customer: { accountId: account.id } }
-      : { bookings: { some: { ...mechanicScope, cancelledAt: null } } };
+    const sections = account.role === "CLIENT" ? [] : await crmSectionsFor(account.role);
+    if (account.role !== "CLIENT" && !sections.includes("customers") && !sections.includes("journal")) {
+      throw new ForbiddenException("История автомобиля недоступна для вашей роли.");
+    }
+    const mechanicScope = account.role === "MECHANIC" && !sections.includes("customers") ? { mechanicId: account.id } : {};
+    const scope = account.role === "CLIENT" ? { customer: { accountId: account.id } }
+      : mechanicScope.mechanicId ? { bookings: { some: { ...mechanicScope, cancelledAt: null } } } : {};
     const record = await db.vehicle.findFirst({
       where: { id, ...scope },
       select: {

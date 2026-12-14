@@ -48,7 +48,7 @@ export function JournalMoveDialog({ entry, transition, mechanics, posts, busy, e
   useEffect(() => {
     if (!assigning || !picker.day) return;
     const controller = new AbortController();
-    api<CalendarData>(`calendar?day=${encodeURIComponent(picker.day)}`, { signal: controller.signal })
+    api<CalendarData>(`journal/calendar?day=${encodeURIComponent(picker.day)}`, { signal: controller.signal })
       .then(result => { if (!controller.signal.aborted) setAvailability(result); })
       .catch(() => { if (!controller.signal.aborted) setAvailability(undefined); });
     return () => controller.abort();

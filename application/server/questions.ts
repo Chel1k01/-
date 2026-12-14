@@ -1,11 +1,12 @@
 import {
-  BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header,
+  BadRequestException, Body, ConflictException, Controller, Get, Header,
   Param, Patch, Post, Query, Req
 } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import type { Request } from "express";
 import { questionLimits, questionStatuses, type CustomerQuestion, type CustomerQuestionPage, type QuestionStatus } from "../shared/questions";
-import { currentAccount, db } from "./auth";
+import { db } from "./auth";
+import { requireCrmSection } from "./crm-access";
 import { normalizedPhone } from "./customers";
 
 const pageSize = 25;
@@ -31,13 +32,6 @@ function readId(value: unknown) {
     throw new BadRequestException("Укажите корректный номер вопроса.");
   }
   return Number(value);
-}
-
-async function requireStaff(request: Request) {
-  const role = (await currentAccount(request))?.role;
-  if (role !== "ADMIN" && role !== "RECEPTIONIST") {
-    throw new ForbiddenException("Вопросы клиентов доступны приёмщику и администратору.");
-  }
 }
 
 @Controller("customer-questions")
@@ -67,7 +61,7 @@ export class QuestionsController {
   @Get()
   @Header("Cache-Control", "no-store")
   async list(@Req() request: Request, @Query("status") status: unknown, @Query("before") before: unknown): Promise<CustomerQuestionPage> {
-    await requireStaff(request);
+    await requireCrmSection(request, "questions");
     const rows = await db.customerQuestion.findMany({
       where: {
         status: status === undefined ? undefined : readStatus(status),
@@ -84,7 +78,7 @@ export class QuestionsController {
   @Patch(":id")
   @Header("Cache-Control", "no-store")
   async update(@Req() request: Request, @Param("id") rawId: string, @Body() body: Record<string, unknown> | undefined) {
-    await requireStaff(request);
+    await requireCrmSection(request, "questions");
     const id = readId(rawId);
     const status = readStatus(body?.status);
     const note = readText(body?.note, questionLimits.note);

@@ -1,7 +1,5 @@
 import type { PaymentMethod, Role } from "./services";
 
-export const instructionAndAuditRoles: readonly Role[] = ["ADMIN", "MECHANIC"];
-
 export const auditLabels = {
   LOGIN: "Вход в систему",
   LOGIN_REJECTED: "Отклонённый вход",

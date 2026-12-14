@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import { hasCrmSection } from "../shared/crm-access";
 import { shopStatuses } from "../shared/parts-shop";
 import { stages, type CustomerCard, type CustomerDirectoryDetail, type CustomerDirectoryPage, type DirectoryVehicle, type VehicleCard, type VehicleHistory, type Viewer } from "../shared/services";
 import { api } from "./api";
@@ -103,7 +104,7 @@ function CustomerPanel({ customer, viewer, onChange, vehicleStats }: {
       <div className="card-actions">
         <Link className="btn btn-ghost" to={`/istoriya/${vehicle.id}/`}>История обслуживания</Link>
         {viewer.role === "CLIENT" && <Link className="btn btn-primary" to={`/zapis/?vehicle=${vehicle.id}`}>Записать автомобиль</Link>}
-        {viewer.role === "RECEPTIONIST" && <Link className="btn btn-primary" to={`/ruchnaya-zapis/?customer=${customer.id}&vehicle=${vehicle.id}`}>Записать автомобиль</Link>}
+        {hasCrmSection(viewer, "manualBooking") && <Link className="btn btn-primary" to={`/ruchnaya-zapis/?customer=${customer.id}&vehicle=${vehicle.id}`}>Записать автомобиль</Link>}
       </div>
       <VehicleForm customerId={customer.id} vehicle={vehicle} onSave={saveCar} />
     </details>;
@@ -205,7 +206,7 @@ export function CustomersDirectory({ viewer }: { viewer: Viewer | null }) {
   const [params, setParams] = useSearchParams();
   const rawTarget = params.get("customer") ?? "";
   const target = /^\d+$/.test(rawTarget) && Number(rawTarget) <= 2_147_483_647 ? Number(rawTarget) || null : null;
-  const allowed = viewer?.role === "RECEPTIONIST" || viewer?.role === "ADMIN";
+  const allowed = hasCrmSection(viewer, "customers");
   const [term, setTerm] = useState("");
   const [pageNumber, setPageNumber] = useState(1);
   const [list, setList] = useState<CustomerDirectoryPage>();
@@ -275,7 +276,7 @@ export function CustomersDirectory({ viewer }: { viewer: Viewer | null }) {
         </form>
         <button className="crm-button crm-button--primary" type="button" onClick={() => setCreating(true)}>Новый клиент</button>
         <a className="crm-button crm-button--plain" href="/api/customers/export.xlsx" download>Скачать список XLSX</a>
-        {viewer.role === "ADMIN" && <Link className="crm-button crm-button--plain" to="/import/">Импорт из XLSX</Link>}
+        {hasCrmSection(viewer, "import") && <Link className="crm-button crm-button--plain" to="/import/">Импорт из XLSX</Link>}
       </div>
       {error && <p className="journal-error" role="alert">{error}</p>}
       {loading && <p className="customers-crm-feedback" role="status">Загружаем клиентов…</p>}
@@ -353,7 +354,9 @@ export function ServiceHistory() {
   </section>;
 }
 
-export function CustomerPicker({ initial, selected, onPick }: { initial: string | null; selected?: CustomerCard; onPick: (customer: CustomerCard | undefined) => void }) {
+export function CustomerPicker({ initial, selected, onPick, canOpenDirectory }: {
+  initial: string | null; selected?: CustomerCard; onPick: (customer: CustomerCard | undefined) => void; canOpenDirectory: boolean;
+}) {
   const searchField = useRef<HTMLInputElement>(null);
   const [customers, setCustomers] = useState<CustomerCard[]>([]);
   const [status, setStatus] = useState("");
@@ -407,6 +410,7 @@ export function CustomerPicker({ initial, selected, onPick }: { initial: string 
       {options.map(card => <option key={card.id} value={card.id}>{card.name} · {card.phone ?? "без телефона"}</option>)}
     </select></label>
     <p className="feedback" role="status">{status}</p>
-    {(!selected || !selected.phone || selected.vehicles.length === 0) && <Link to={selected ? `/klienty/?customer=${selected.id}` : "/klienty/"}>Открыть справочник клиентов</Link>}
+    {canOpenDirectory && (!selected || !selected.phone || selected.vehicles.length === 0) &&
+      <Link to={selected ? `/klienty/?customer=${selected.id}` : "/klienty/"}>Открыть справочник клиентов</Link>}
   </fieldset>;
 }

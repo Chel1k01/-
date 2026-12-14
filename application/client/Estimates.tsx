@@ -26,7 +26,7 @@ function Editor({ booking, details, onStage }: {
 
   useEffect(() => {
     const controller = new AbortController();
-    api<PriceEntry[]>("price-list", { signal: controller.signal }).then(setCatalog)
+    api<PriceEntry[]>("journal/price-list", { signal: controller.signal }).then(setCatalog)
       .catch(error => { if (!controller.signal.aborted) setCatalogError(error.message); });
     return () => controller.abort();
   }, [revision]);

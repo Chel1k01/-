@@ -1,19 +1,15 @@
-import { BadGatewayException, Controller, ForbiddenException, Get, NotFoundException, Param, Req, Res } from "@nestjs/common";
+import { BadGatewayException, Controller, Get, NotFoundException, Param, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream } from "node:stream/web";
-import { instructionAndAuditRoles } from "../shared/admin";
 import { documentModels } from "../shared/vehicle-documents";
-import { currentAccount } from "./auth";
+import { requireCrmSection } from "./crm-access";
 
 @Controller("instructions")
 export class VehicleInstructionsController {
   @Get(":model/:file")
   async pdf(@Param("model") modelId: string, @Param("file") file: string, @Req() request: Request, @Res() response: Response) {
-    const account = await currentAccount(request);
-    if (!account || !instructionAndAuditRoles.includes(account.role)) {
-      throw new ForbiddenException("Инструкции доступны администратору и механику.");
-    }
+    await requireCrmSection(request, "instructions");
     const model = documentModels.find(item => item.id === modelId);
     if (!model || (file !== "maintenance.pdf" && file !== "manual.pdf")) throw new NotFoundException("Документ не найден.");
     const source = new URL(file === "maintenance.pdf" ? model.maintenance : model.manual);
@@ -45,7 +41,7 @@ export class VehicleInstructionsController {
       response.setHeader("Content-Disposition", `inline; filename="${model.brand.toLowerCase()}-${model.id}-${file}"`);
       response.setHeader("X-Content-Type-Options", "nosniff");
       response.setHeader("X-Frame-Options", "SAMEORIGIN");
-      response.setHeader("Cache-Control", "private, max-age=600");
+      response.setHeader("Cache-Control", "no-store");
       for (const header of ["content-length", "content-range", "accept-ranges"]) {
         const value = upstream.headers.get(header);
         if (value) response.setHeader(header, value);

@@ -4,12 +4,14 @@ import {
 } from "@nestjs/common";
 import { Prisma, type Supplier } from "@prisma/client";
 import type { Request, Response } from "express";
+import { shopCrmSections } from "../shared/crm-access";
 import {
   isShopVehicleVariant, shopAdminPageSize, shopCategories, shopFit, shopMakes, shopPageSize, shopPhotoSets, shopStatuses, shopTransitions,
   type ShopAdmin, type ShopCatalog, type ShopCategory, type ShopFit, type ShopFitStatus,
   type ShopMake, type ShopOrder, type ShopPart, type ShopPartDetails, type ShopStatus, type ShopSupplier, type ShopVehicle, type ShopVinLookup
 } from "../shared/parts-shop";
-import { currentAccount, db, guestToken } from "./auth";
+import { crmSectionsFor, currentAccount, db, guestToken } from "./auth";
+import { requireCrmSection } from "./crm-access";
 import { normalizedPhone } from "./customers";
 import { catalogModels, catalogPage } from "./shop-catalog-query";
 import { lookupApprovedType, lookupVpic, normalizeShopVin } from "./shop-vin";
@@ -29,6 +31,21 @@ const orderDetails = {
 const lineLimit = 20;
 const currentYear = () => new Date().getUTCFullYear() + 1;
 const checkoutKeyPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const shopDirectories = {
+  parts: shopCrmSections.parts, suppliers: shopCrmSections.suppliers,
+  brands: shopCrmSections.brands, places: shopCrmSections.places
+} as const;
+type ShopDirectory = keyof typeof shopDirectories;
+
+function isShopDirectory(resource: unknown): resource is ShopDirectory {
+  return typeof resource === "string" && Object.hasOwn(shopDirectories, resource);
+}
+
+function shopResourceSection(resource: string) {
+  if (resource === "offers") return shopCrmSections.parts;
+  if (isShopDirectory(resource)) return shopDirectories[resource];
+  throw new NotFoundException("Справочник не найден.");
+}
 
 function text(value: unknown, label: string, limit: number, optional = false) {
   if (value == null && optional) return "";
@@ -173,14 +190,6 @@ async function customerScope(request: Request, response: Response) {
   const account = await currentAccount(request);
   if (account && account.role !== "CLIENT") throw new ForbiddenException("Для оформления заказа войдите как клиент.");
   return account ? { accountId: account.id, owner: null } : { accountId: null, owner: guestToken(request, response) };
-}
-
-async function staffAccess(request: Request, adminOnly = false) {
-  const account = await currentAccount(request);
-  if (account?.role !== "ADMIN" && (adminOnly || account?.role !== "RECEPTIONIST")) {
-    throw new ForbiddenException("У вас нет доступа к этому разделу магазина.");
-  }
-  return account;
 }
 
 async function savedCar(accountId: number, id: number) {
@@ -420,7 +429,7 @@ export class PartsShopController {
   @Get("work/orders")
   @Header("Cache-Control", "no-store")
   async queue(@Req() request: Request, @Query("status") status?: string) {
-    await staffAccess(request);
+    await requireCrmSection(request, shopCrmSections.orders);
     if (status && !isStatus(status)) throw new BadRequestException("Выберите статус заказа.");
     const orders = await db.shopOrder.findMany({
       where: { status: status ? status as ShopStatus : undefined }, include: orderDetails, orderBy: { id: "desc" }, take: 200
@@ -430,7 +439,7 @@ export class PartsShopController {
 
   @Patch("work/orders/:id")
   async handleOrder(@Req() request: Request, @Param("id", ParseIntPipe) id: number, @Body() body: Input | undefined) {
-    await staffAccess(request);
+    await requireCrmSection(request, shopCrmSections.orders);
     const revision = numberIn(body?.revision, "Версия заказа");
     const status = body?.status;
     const managerNote = text(body?.managerNote, "Комментарий для клиента", 1000, true);
@@ -457,21 +466,36 @@ export class PartsShopController {
 
   @Get("admin")
   @Header("Cache-Control", "no-store")
-  async admin(@Req() request: Request, @Query() query: Parameters<typeof catalogPage>[0]): Promise<ShopAdmin> {
-    await staffAccess(request, true);
+  async admin(@Req() request: Request, @Query() query: Parameters<typeof catalogPage>[0] & { section?: string }): Promise<ShopAdmin> {
+    const account = await currentAccount(request);
+    if (!account || account.role === "CLIENT") throw new ForbiddenException("Войдите под учётной записью сотрудника.");
+    if (query.section !== undefined && !isShopDirectory(query.section)) throw new BadRequestException("Выберите справочник магазина.");
+    const allowed = await crmSectionsFor(account.role);
+    const requested = query.section === undefined ? Object.values(shopDirectories) : [shopDirectories[query.section]];
+    const scope = requested.filter(section => allowed.includes(section));
+    if (!scope.length) throw new ForbiddenException("Доступ к разделу отключён для вашей роли.");
+    const parts = scope.includes(shopCrmSections.parts);
+    const managesSuppliers = scope.includes(shopCrmSections.suppliers);
+    const managesBrands = scope.includes(shopCrmSections.brands);
+    const managesPlaces = scope.includes(shopCrmSections.places);
+    const supplierOptions = managesSuppliers
+      ? db.supplier.findMany({ orderBy: { name: "asc" } }).then(rows => rows.map(supplierView))
+      : parts ? db.supplier.findMany({ select: reference, orderBy: { name: "asc" } }).then(rows => rows.map(row => ({
+        ...row, contact: null, address: null, director: null, taxId: null, contractNumber: null, contractStart: null, contractEnd: null
+      }))) : [];
     const [page, brands, pickupPoints, suppliers] = await Promise.all([
-      query.view === "metadata" ? { parts: [], page: 1, total: 0 } : partsPage(query, false),
-      db.shopBrand.findMany({ select: brandReference, orderBy: [{ original: "desc" }, { name: "asc" }] }),
-      db.shopPickup.findMany({ orderBy: { name: "asc" } }),
-      db.supplier.findMany({ orderBy: { name: "asc" } })
+      parts && query.view !== "metadata" ? partsPage(query, false) : { parts: [], page: 1, total: 0 },
+      parts || managesBrands ? db.shopBrand.findMany({ select: brandReference, orderBy: [{ original: "desc" }, { name: "asc" }] }) : [],
+      managesPlaces ? db.shopPickup.findMany({ orderBy: { name: "asc" } }) : [],
+      supplierOptions
     ]);
-    return { ...page, brands, pickupPoints, suppliers: suppliers.map(supplierView) };
+    return { ...page, brands, pickupPoints, suppliers };
   }
 
   @Get("admin/parts/:id")
   @Header("Cache-Control", "no-store")
   async adminPart(@Req() request: Request, @Param("id", ParseIntPipe) id: number) {
-    await staffAccess(request, true);
+    await requireCrmSection(request, shopCrmSections.parts);
     const part = await db.shopPart.findUnique({ where: { id }, include: partDetails });
     if (!part) throw new NotFoundException("Деталь не найдена.");
     return partView(part, false);
@@ -479,7 +503,7 @@ export class PartsShopController {
 
   @Patch("admin/parts/:id/estimate-price")
   async saveEstimatePrice(@Req() request: Request, @Param("id", ParseIntPipe) partId: number, @Body() body: Input) {
-    await staffAccess(request, true);
+    await requireCrmSection(request, shopCrmSections.parts);
     numberIn(partId, "Номер детали");
     const price = priceInput(body?.price, "Цена для смет");
     const active = activeFlag(body?.active);
@@ -499,14 +523,14 @@ export class PartsShopController {
 
   @Post("admin/:resource")
   async createRecord(@Req() request: Request, @Param("resource") resource: string, @Body() body: Input) {
-    await staffAccess(request, true);
+    await requireCrmSection(request, shopResourceSection(resource));
     return this.saveRecord(resource, body);
   }
 
   @Patch("admin/:resource/:id")
   async updateRecord(@Req() request: Request, @Param("resource") resource: string,
     @Param("id", ParseIntPipe) id: number, @Body() body: Input) {
-    await staffAccess(request, true);
+    await requireCrmSection(request, shopResourceSection(resource));
     return this.saveRecord(resource, body, numberIn(id, "Номер записи"));
   }
 

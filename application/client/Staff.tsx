@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
+import { hasCrmSection } from "../shared/crm-access";
 import { roleLabels, staffRoles, type Role, type StaffAccount, type StaffRole, type Viewer } from "../shared/services";
 import { api } from "./api";
 import "./staff-directory.css";
 
 const headers = { "Content-Type": "application/json" };
 type StaffResult = { staff: StaffAccount; totpSetup: string | null };
+type StaffEntry = StaffAccount | Pick<StaffAccount, "id" | "name" | "role" | "roles" | "active">;
 
 function restrictDigits(event: FormEvent<HTMLInputElement>, length: number) {
   const field = event.currentTarget;
@@ -128,23 +130,24 @@ function staffDate(value: string) {
 }
 
 export function Staff({ viewer, onCurrentChanged }: { viewer: Viewer | null; onCurrentChanged: () => void }) {
-  const [employees, setEmployees] = useState<StaffAccount[]>();
+  const [employees, setEmployees] = useState<StaffEntry[]>();
   const [editor, setEditor] = useState<StaffAccount | "new">();
   const [setup, setSetup] = useState<{ email: string; secret: string }>();
   const [status, setStatus] = useState("");
   const [loadError, setLoadError] = useState("");
-  const allowed = viewer?.role === "ADMIN";
+  const allowed = hasCrmSection(viewer, "staff");
+  const canManage = allowed && viewer?.role === "ADMIN";
 
   useEffect(() => {
     if (!allowed) return;
     const controller = new AbortController();
-    api<StaffAccount[]>("staff", { signal: controller.signal }).then(data => {
+    api<StaffEntry[]>("staff", { signal: controller.signal }).then(data => {
       if (!controller.signal.aborted) setEmployees(data);
     }).catch(error => {
       if (!controller.signal.aborted) setLoadError(error.message);
     });
     return () => controller.abort();
-  }, [allowed]);
+  }, [allowed, canManage]);
 
   function saved({ staff, totpSetup }: StaffResult) {
     setEmployees(current => [...(current ?? []).filter(item => item.id !== staff.id), staff]
@@ -163,16 +166,16 @@ export function Staff({ viewer, onCurrentChanged }: { viewer: Viewer | null; onC
   return <section className="journal staff-directory" aria-labelledby="staff-directory-title">
     <header className="journal-title">
       <h1 id="staff-directory-title">Сотрудники</h1>
-      {allowed && <div className="staff-directory-actions">
+      {canManage && <div className="staff-directory-actions">
         <a className="crm-button crm-button--plain" href="/api/staff/xlsx">Выгрузить список в Excel</a>
         <button className="crm-button crm-button--primary" type="button" onClick={() => edit("new")}>Новый сотрудник</button>
       </div>}
     </header>
-    {!allowed ? <p>Раздел доступен в роли администратора.</p> : <>
+    {!allowed ? <p>Раздел недоступен для этой роли.</p> : <>
       {!employees && !loadError && <p role="status">Загружаем сотрудников…</p>}
       {loadError && <p className="journal-error" role="alert">{loadError}</p>}
       {status && <p className="feedback" role="status">{status}</p>}
-      {setup && <section className="staff-setup" aria-label="Настройка двухфакторного входа">
+      {canManage && setup && <section className="staff-setup" aria-label="Настройка двухфакторного входа">
         <h2>Подключение двухфакторного входа</h2>
         <p>Для {setup.email} добавьте этот ключ в приложение-аутентификатор. Код состоит из 6 цифр и обновляется каждые 30 секунд.</p>
         <code>{setup.secret}</code>
@@ -180,33 +183,38 @@ export function Staff({ viewer, onCurrentChanged }: { viewer: Viewer | null; onC
       </section>}
       {employees?.length === 0 && <p>Сотрудников пока нет.</p>}
       {employees && employees.length > 0 && <ul className="staff-directory-list" aria-label="Сотрудники">
-        {employees.map(employee => <li className="staff-directory-row" key={employee.id}>
-          <div className="staff-identity">
-            <h2>{employee.name}</h2>
-            <p>{employee.email}</p>
-            <span className="staff-account-status" data-active={employee.active}>{employee.active ? "Активна" : "Вход отключён"}</span>
-          </div>
-          <dl className="staff-record">
-            <div><dt>Роль при входе</dt><dd>{roleLabels[employee.role]}</dd></div>
-            <div><dt>Права</dt><dd>{employee.roles.map(role => roleLabels[role]).join(", ")}</dd></div>
-            <div><dt>Паспорт</dt><dd>{[employee.passportSeries, employee.passportNumber].filter(Boolean).join(" ") || "—"}</dd></div>
-            <div><dt>Договор</dt><dd>
-              {employee.contractNumber || "—"}
-              {(employee.contractStart || employee.contractEnd) && <span className="staff-contract-term">
-                {employee.contractStart && `с ${staffDate(employee.contractStart)}`}
-                {employee.contractEnd && `${employee.contractStart ? " " : ""}по ${staffDate(employee.contractEnd)}`}
-              </span>}
-            </dd></div>
-          </dl>
-          <div className="staff-directory-actions">
-            <button className="crm-button crm-button--plain" aria-label={`Редактировать ${employee.name}`} type="button"
-              onClick={() => edit(employee)}>Редактировать</button>
-            <a className="crm-button crm-button--plain" aria-label={`Выгрузить карточку ${employee.name} в Excel`}
-              href={`/api/staff/${employee.id}/xlsx`}>Excel</a>
-          </div>
-        </li>)}
+        {employees.map(employee => {
+          const fullRecord = canManage && "email" in employee ? employee : undefined;
+          return <li className="staff-directory-row" key={employee.id}>
+            <div className="staff-identity">
+              <h2>{employee.name}</h2>
+              {fullRecord && <p>{fullRecord.email}</p>}
+              <span className="staff-account-status" data-active={employee.active}>{employee.active ? "Активна" : "Вход отключён"}</span>
+            </div>
+            <dl className="staff-record">
+              <div><dt>Роль при входе</dt><dd>{roleLabels[employee.role]}</dd></div>
+              <div><dt>Права</dt><dd>{employee.roles.map(role => roleLabels[role]).join(", ")}</dd></div>
+              {fullRecord && <>
+                <div><dt>Паспорт</dt><dd>{[fullRecord.passportSeries, fullRecord.passportNumber].filter(Boolean).join(" ") || "—"}</dd></div>
+                <div><dt>Договор</dt><dd>
+                  {fullRecord.contractNumber || "—"}
+                  {(fullRecord.contractStart || fullRecord.contractEnd) && <span className="staff-contract-term">
+                    {fullRecord.contractStart && `с ${staffDate(fullRecord.contractStart)}`}
+                    {fullRecord.contractEnd && `${fullRecord.contractStart ? " " : ""}по ${staffDate(fullRecord.contractEnd)}`}
+                  </span>}
+                </dd></div>
+              </>}
+            </dl>
+            {fullRecord && <div className="staff-directory-actions">
+              <button className="crm-button crm-button--plain" aria-label={`Редактировать ${employee.name}`} type="button"
+                onClick={() => edit(fullRecord)}>Редактировать</button>
+              <a className="crm-button crm-button--plain" aria-label={`Выгрузить карточку ${employee.name} в Excel`}
+                href={`/api/staff/${employee.id}/xlsx`}>Excel</a>
+            </div>}
+          </li>;
+        })}
       </ul>}
-      {editor && <StaffEditor key={editor === "new" ? "new" : editor.id} employee={editor === "new" ? undefined : editor}
+      {canManage && editor && <StaffEditor key={editor === "new" ? "new" : editor.id} employee={editor === "new" ? undefined : editor}
         self={editor !== "new" && editor.id === viewer?.id} onClose={() => setEditor(undefined)} onSave={saved} />}
     </>}
   </section>;

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { hasCrmSection } from "../shared/crm-access";
 import { serviceReviewStatuses, type ReviewComment, type ReviewModerationPage, type ServiceReview, type ServiceReviewStatus } from "../shared/service-reviews";
 import type { Viewer } from "../shared/services";
 import { api, ApiError } from "./api";
@@ -75,7 +76,7 @@ function ReviewComments({ reviewId, count }: { reviewId: number; count: number }
 }
 
 export function CrmReviews({ viewer }: { viewer: Viewer | null }) {
-  const allowed = viewer?.role === "RECEPTIONIST" || viewer?.role === "ADMIN";
+  const allowed = hasCrmSection(viewer, "reviews");
   const [status, setStatus] = useState<ServiceReviewStatus>("PUBLISHED");
   const [counts, setCounts] = useState<ReviewModerationPage["counts"]>();
   const [before, setBefore] = useState<number>();
@@ -132,7 +133,7 @@ export function CrmReviews({ viewer }: { viewer: Viewer | null }) {
 
   return <section className="page info crm-reviews" aria-labelledby="crm-reviews-title">
     <h1 id="crm-reviews-title">Отзывы клиентов</h1>
-    {!allowed ? <p>Проверять отзывы могут администратор и мастер-приёмщик.</p> : <>
+    {!allowed ? <p>Раздел доступен сотрудникам с правом модерации отзывов.</p> : <>
       <div className="crm-review-tabs" role="group" aria-label="Статус отзыва">
         {statuses.map(next => <button className="crm-button" key={next} type="button" disabled={pending !== undefined}
           aria-pressed={status === next} onClick={() => { if (status !== next) changePage(next); }}>

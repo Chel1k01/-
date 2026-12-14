@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Post, Req, Res } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, Header, Post, Req, Res } from "@nestjs/common";
 import { Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { Workbook, type CellValue, type Row } from "exceljs";
@@ -7,7 +7,8 @@ import type { Request, Response } from "express";
 import { importMaxBytes, importMaxRows, importMime, type ImportReport } from "../shared/admin";
 import type { CustomerCard } from "../shared/services";
 import { recordAudit } from "./audit-log";
-import { currentAccount, db } from "./auth";
+import { db } from "./auth";
+import { requireCrmSection } from "./crm-access";
 import { customerFields, customerInput, lockDirectory, vehicleFields, vehicleInput } from "./customers";
 
 const sheetName = "Клиенты и автомобили";
@@ -81,17 +82,11 @@ function sameVehicle(record: CustomerCard["vehicles"][number], imported: NonNull
     (imported.mileage === null || record.mileage === imported.mileage);
 }
 
-async function requireAdmin(request: Request) {
-  const account = await currentAccount(request);
-  if (account?.role !== "ADMIN") throw new ForbiddenException("Импорт доступен администратору.");
-  return account;
-}
-
 @Controller("customer-import")
 export class CustomerImportController {
   @Get("template")
   async template(@Req() request: Request, @Res() response: Response) {
-    await requireAdmin(request);
+    await requireCrmSection(request, "import");
     const workbook = new Workbook();
     const sheet = workbook.addWorksheet(sheetName, { views: [{ state: "frozen", ySplit: 1 }] });
     sheet.columns = columns.map((header, index) => ({
@@ -105,8 +100,9 @@ export class CustomerImportController {
   }
 
   @Post()
+  @Header("Cache-Control", "no-store")
   async upload(@Req() request: Request, @Body() body: unknown): Promise<ImportReport> {
-    const account = await requireAdmin(request);
+    const account = await requireCrmSection(request, "import");
     const workbook = await readWorkbook(body);
     const sheet = workbook.getWorksheet(sheetName);
     if (!sheet || columns.some((header, index) => sheet.getRow(1).getCell(index + 1).value !== header)) {

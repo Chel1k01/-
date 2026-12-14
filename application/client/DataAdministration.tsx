@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { auditLabels, importMaxBytes, importMaxRows, importMime, instructionAndAuditRoles, type AuditPage, type ImportReport } from "../shared/admin";
+import { auditLabels, importMaxBytes, importMaxRows, importMime, type AuditPage, type ImportReport } from "../shared/admin";
+import { hasCrmSection } from "../shared/crm-access";
 import { paymentMethodLabels, roleLabels, type Viewer } from "../shared/services";
 import { AdminPage } from "./Admin";
 import { api } from "./api";
@@ -12,7 +13,13 @@ export function AuditLog({ viewer }: { viewer: Viewer | null }) {
   const [page, setPage] = useState<AuditPage>();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
-  const allowed = Boolean(viewer && instructionAndAuditRoles.includes(viewer.role));
+  const allowed = hasCrmSection(viewer, "audit");
+  const canOpenBooking = hasCrmSection(viewer, "journal");
+  const isAdmin = viewer?.role === "ADMIN";
+  const isMechanic = viewer?.role === "MECHANIC";
+  const actions = Object.entries(auditLabels).filter(([action]) => isAdmin || (
+    !["LOGIN_REJECTED", "REGISTER", "CUSTOMER_IMPORT", "PAYMENT_RECORDED"].includes(action) && (isMechanic || action !== "ROLE_SWITCH")
+  ));
   useEffect(() => {
     if (!allowed) return;
     const controller = new AbortController();
@@ -42,13 +49,14 @@ export function AuditLog({ viewer }: { viewer: Viewer | null }) {
     setFilter({ query: query.toString(), before: null });
   }
 
-  return <AdminPage title="Журнал действий" viewer={viewer} roles={instructionAndAuditRoles}>
-    {viewer?.role === "MECHANIC" && <p className="muted">События по вашим назначениям и входам в систему.</p>}
+  return <AdminPage title="Журнал действий" viewer={viewer} section="audit">
+    {isMechanic && <p className="muted">События по вашим назначениям и входам в систему.</p>}
+    {viewer?.role === "RECEPTIONIST" && <p className="muted">Рабочие события по заявкам и ваши входы в систему.</p>}
     <form className="assignment-form calendar-settings" onSubmit={search}>
       <label>Дата с<input name="from" type="date" /></label>
       <label>Дата по<input name="to" type="date" /></label>
       <label>Событие<select name="action"><option value="">Все события</option>
-        {Object.entries(auditLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        {actions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>
       <label>Номер заявки<input name="booking" type="number" min={1} max={2_147_483_647} step={1} /></label>
       <button className="btn btn-primary" disabled={pending}>Найти</button>
@@ -66,7 +74,8 @@ export function AuditLog({ viewer }: { viewer: Viewer | null }) {
           </td>
           <td>{auditLabels[event.action]}</td>
           <td>
-            {event.bookingId && <Link to={`/zhurnal/#booking-${event.bookingId}`}>Заявка №{event.bookingId}</Link>}
+            {event.bookingId && (canOpenBooking ? <Link to={`/zhurnal/#booking-${event.bookingId}`}>Заявка №{event.bookingId}</Link>
+              : <span>Заявка №{event.bookingId}</span>)}
             {event.referenceId && <div>{event.action.startsWith("PART_ORDER_") ? "Заказ запчастей" : "Смета"} №{event.referenceId}</div>}
             {event.details && ("kind" in event.details
               ? <p>Способ оплаты: {paymentMethodLabels[event.details.previous]} → {paymentMethodLabels[event.details.current]}. Причина: {event.details.reason}</p>
@@ -103,10 +112,10 @@ export function CustomerImport({ viewer }: { viewer: Viewer | null }) {
     }
   }
 
-  return <AdminPage title="Импорт клиентов и автомобилей" viewer={viewer}>
+  return <AdminPage title="Импорт клиентов и автомобилей" viewer={viewer} section="import">
     <div className="card-actions">
       <a className="btn btn-ghost" href="/api/customer-import/template">Скачать шаблон XLSX</a>
-      <Link className="btn btn-ghost" to="/klienty/">Клиенты и автомобили</Link>
+      {hasCrmSection(viewer, "customers") && <Link className="btn btn-ghost" to="/klienty/">Клиенты и автомобили</Link>}
     </div>
     <p>Заполните одну строку на автомобиль. Для клиента без автомобиля оставьте столбцы автомобиля пустыми. Сохраняйте заголовки шаблона. Максимум {importMaxRows} строк и 1 МБ на файл.</p>
     <form className="card-form price-form" onSubmit={submit}>

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
+import { hasCrmSection } from "../shared/crm-access";
 import { questionLimits, questionStatuses, type CustomerQuestion, type CustomerQuestionPage, type QuestionStatus } from "../shared/questions";
 import type { Viewer } from "../shared/services";
 import { api } from "./api";
@@ -61,7 +62,7 @@ export function CrmQuestions({ viewer }: { viewer: Viewer | null }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const allowed = viewer?.role === "ADMIN" || viewer?.role === "RECEPTIONIST";
+  const allowed = hasCrmSection(viewer, "questions");
 
   useEffect(() => {
     if (!allowed) return;
@@ -100,7 +101,7 @@ export function CrmQuestions({ viewer }: { viewer: Viewer | null }) {
 
   return <section className="page info crm-questions" aria-labelledby="crm-questions-title">
     <h1 id="crm-questions-title">Вопросы клиентов</h1>
-    {!allowed ? <p>Раздел доступен приёмщику и администратору.{!viewer && <> <Link to="/vhod/">Войти</Link></>}</p> : <>
+    {!allowed ? (viewer ? <p>Раздел недоступен для этой роли.</p> : <p><Link to="/vhod/">Войдите</Link> под учётной записью сотрудника.</p>) : <>
       <div className="crm-questions-toolbar">
         <label>Статус<select value={filter} onChange={event => refresh(event.currentTarget.value as QuestionStatus | "")}>
           <option value="">Все вопросы</option>

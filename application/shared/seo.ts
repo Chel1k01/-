@@ -59,7 +59,7 @@ const siteName = "АвтоКонтур";
 export const publicSeoPaths = Object.keys(publicPages);
 export const privateSeoPaths = [
   ...accountTitles.keys(), "/ruchnaya-zapis/", "/zhurnal/", "/klienty/", "/kalendar/", "/otchety/", "/sotrudniki/",
-  "/spravochniki/", "/instruktsii/", "/prays-list/", "/posty/", "/grafik-raboty/", "/zhurnal-deystviy/", "/import/",
+  "/spravochniki/", "/instruktsii/", "/prays-list/", "/posty/", "/grafik-raboty/", "/zhurnal-deystviy/", "/import/", "/prava-roley/",
   "/voprosy-klientov/", "/otzyvy-klientov/", "/magazin-crm/", "/magazin-crm/zakazy/", "/magazin-crm/zapchasti/",
   "/magazin-crm/postavshchiki/", "/magazin-crm/brendy/", "/magazin-crm/punkty-vydachi/", "/magazin-crm/zapchasti-dlya-smet/"
 ];

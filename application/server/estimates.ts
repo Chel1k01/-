@@ -5,6 +5,7 @@ import {
 import { Prisma, type PriceItem } from "@prisma/client";
 import type { Request, Response } from "express";
 import { currentAccount, db, guestCookie, readToken } from "./auth";
+import { checkCrmSection, requireCrmSection } from "./crm-access";
 import { readPrice } from "./catalog";
 import { recordAudit } from "./audit-log";
 
@@ -13,6 +14,7 @@ const maxPhotoBytes = 1_000_000;
 
 export async function visibleBooking(id: number, request: Request) {
   const account = await currentAccount(request);
+  if (account && account.role !== "CLIENT") await checkCrmSection(account, "journal");
   const booking = await db.booking.findUnique({ where: { id } });
   const guest = readToken(request, guestCookie);
   if (booking && (
@@ -121,7 +123,7 @@ export class EstimatesController {
 
   @Post("estimates")
   async submit(@Param("id", ParseIntPipe) id: number, @Body() body: Record<string, unknown>, @Req() request: Request) {
-    const account = await currentAccount(request);
+    const account = await requireCrmSection(request, "journal");
     if (account?.role !== "RECEPTIONIST") throw new ForbiddenException();
     const input = parseItems(body?.items);
     const photos = parsePhotos(body?.photos);

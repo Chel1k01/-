@@ -4,7 +4,8 @@ import {
 } from "@nestjs/common";
 import { Prisma, type NotificationKind, type Role } from "@prisma/client";
 import type { Request, Response } from "express";
-import { currentAccount, db } from "./auth";
+import { crmSectionsFor, currentAccount, db } from "./auth";
+import { checkCrmSection } from "./crm-access";
 import { parsePhotos } from "./estimates";
 
 const chatPageSize = 40;
@@ -39,6 +40,7 @@ async function chatAccess(bookingId: number, request: Request) {
   if (account.role !== "CLIENT" && account.role !== "RECEPTIONIST") {
     throw new ForbiddenException("Чат доступен клиенту и мастеру-приёмщику.");
   }
+  if (account.role === "RECEPTIONIST") await checkCrmSection(account, "journal");
   const booking = await db.booking.findFirst({
     where: { id: bookingId, ...(account.role === "CLIENT" ? { accountId: account.id } : {}) },
     select: { id: true, accountId: true }
@@ -177,6 +179,7 @@ export class CommunicationsController {
   async notifications(@Req() request: Request, @Res({ passthrough: true }) response: Response, @Query("refresh") refresh: string | undefined) {
     response.setHeader("Cache-Control", "no-store");
     const account = await signedIn(request);
+    if (account.role !== "CLIENT" && !(await crmSectionsFor(account.role)).includes("journal")) return { entries: [], unread: 0 };
     if (account.role === "CLIENT" && refresh !== "live") await syncReminders(account.id);
     const kinds = inboxKinds[account.role];
     if (!kinds.length) return { entries: [], unread: 0 };
@@ -194,6 +197,7 @@ export class CommunicationsController {
   @Patch("notifications/read")
   async read(@Body() body: Record<string, unknown>, @Req() request: Request) {
     const account = await signedIn(request);
+    if (account.role !== "CLIENT") await checkCrmSection(account, "journal");
     const id = body?.id;
     const through = body?.through;
     if (!positiveId(id) && !positiveId(through)) throw new BadRequestException("Укажите уведомление.");

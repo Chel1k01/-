@@ -4,6 +4,7 @@ import { ForbiddenException, HttpException, ServiceUnavailableException, Unautho
 import { PrismaClient, type Account, type Role } from "@prisma/client";
 import type { Request, Response } from "express";
 import type { Viewer } from "../shared/services";
+import { defaultCrmSections, isCrmSection } from "../shared/crm-access";
 import { recordAudit } from "./audit-log";
 
 export const db = new PrismaClient();
@@ -144,8 +145,14 @@ export async function currentAccount(request: Request) {
   return { ...session.account, role: session.activeRole };
 }
 
-export function viewer({ id, name, role, roles }: Account): Viewer {
-  return { id, name, role, roles, ...(!adminTotpRequired() && roles.includes("ADMIN") ? { adminTotpRequired: false } : {}) };
+export async function crmSectionsFor(role: Exclude<Role, "CLIENT">) {
+  const saved = await db.crmRoleAccess.findUnique({ where: { role }, select: { sections: true } });
+  return saved ? saved.sections.filter(isCrmSection) : defaultCrmSections(role);
+}
+
+export async function viewer({ id, name, role, roles }: Account): Promise<Viewer> {
+  return { id, name, role, roles, ...(role === "CLIENT" ? {} : { crmSections: await crmSectionsFor(role) }),
+    ...(!adminTotpRequired() && roles.includes("ADMIN") ? { adminTotpRequired: false } : {}) };
 }
 
 export async function signIn(account: Account, request: Request, response: Response, activeRole = account.role,

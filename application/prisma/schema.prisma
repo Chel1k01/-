@@ -322,6 +322,12 @@ enum Role {
   ADMIN
 }
 
+model CrmRoleAccess {
+  role     Role     @id
+  sections String[]
+  version  Int      @default(1)
+}
+
 enum AuditAction {
   LOGIN
   LOGIN_REJECTED

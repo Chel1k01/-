@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
+import { crmStartPath, hasCrmSection } from "../shared/crm-access";
 import { hourLabel, roleLabels, weekdays, type Viewer, type WorkWeek } from "../shared/services";
 import { api } from "./api";
 import { Notifications } from "./Communications";
@@ -79,7 +80,7 @@ export function CustomerHeader({ viewer, onLogout }: {
           <span>{roleLabels[viewer.role]}</span>
         </div>
         <nav className="customer-account-links" aria-label="Меню пользователя">
-          {staff ? <Link to="/zhurnal/" onClick={close}>Открыть CRM</Link> : <>
+          {staff ? <Link to={crmStartPath(viewer)} onClick={close}>Открыть CRM</Link> : <>
             <section className="customer-account-group" aria-labelledby="account-service">
               <h2 id="account-service">Сервис</h2>
               <Link to="/kabinet/" onClick={close}>Мои заявки</Link>

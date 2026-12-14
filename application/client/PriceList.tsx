@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
+import { hasCrmSection } from "../shared/crm-access";
 import type { PriceEntry, Viewer } from "../shared/services";
 import { AdminPage } from "./Admin";
 import { api } from "./api";
@@ -51,7 +52,7 @@ function PriceForm({ entry, onSave }: { entry?: PriceEntry; onSave: (saved: Pric
 }
 
 export function ServiceOperatingPage({ viewer, settings }: { viewer: Viewer | null; settings: "posts" | "schedule" }) {
-  return <AdminPage title={settings === "posts" ? "Посты" : "График работы"} viewer={viewer}>
+  return <AdminPage title={settings === "posts" ? "Посты" : "График работы"} viewer={viewer} section={settings}>
     {settings === "posts" ? <PostsDirectory /> : <ScheduleSettings showTitle={false} />}
   </AdminPage>;
 }
@@ -60,7 +61,7 @@ export function PriceList({ viewer }: { viewer: Viewer | null }) {
   const [entries, setEntries] = useState<PriceEntry[]>();
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
-  const allowed = viewer?.role === "ADMIN";
+  const allowed = hasCrmSection(viewer, "priceList");
   useEffect(() => {
     if (!allowed) return;
     const controller = new AbortController();
@@ -75,7 +76,7 @@ export function PriceList({ viewer }: { viewer: Viewer | null }) {
       : [...(current ?? []), entry]);
   }
 
-  return <AdminPage title="Прайс-лист работ" viewer={viewer}>
+  return <AdminPage title="Прайс-лист работ" viewer={viewer} section="priceList">
     <p>Изменения цен применяются при создании новых смет. Отключённые позиции остаются в истории.</p>
     {error && <><p className="feedback" role="alert">{error}</p>
       <button className="btn btn-ghost" onClick={() => { setError(""); setReload(value => value + 1); }}>Повторить загрузку</button>
@@ -84,7 +85,7 @@ export function PriceList({ viewer }: { viewer: Viewer | null }) {
     {entries && <section className="price-section">
       {entries.filter(entry => entry.kind === "WORK").map(entry => <details className="request-details price-entry" key={entry.id}>
         <summary>{entry.name} · {rubles.format(entry.price)}{entry.active ? "" : " · Отключена"}</summary>
-        {entry.active && <p><Link to={`/instruktsii/?service=${encodeURIComponent(entry.id)}`}>Документация Kia по услуге</Link></p>}
+        {entry.active && hasCrmSection(viewer, "instructions") && <p><Link to={`/instruktsii/?service=${encodeURIComponent(entry.id)}`}>Документация Kia по услуге</Link></p>}
         <PriceForm entry={entry} onSave={save} />
       </details>)}
       <details className="request-details price-entry">

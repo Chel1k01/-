@@ -1,4 +1,5 @@
 import type { ShopOrder } from "./parts-shop";
+import type { CrmSectionId } from "./crm-access";
 
 export type PriceKind = "WORK" | "PART";
 
@@ -211,6 +212,7 @@ export interface Viewer {
   name: string;
   role: Role;
   roles: Role[];
+  crmSections?: CrmSectionId[];
   adminTotpRequired?: boolean;
 }
 

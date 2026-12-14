@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { hasCrmSection, shopCrmSections } from "../shared/crm-access";
 import {
   shopAdminPageSize, shopCategories, shopFitLabels, shopMakes, shopPhotoSets, shopStatuses, shopTransitions,
   type ShopAdmin, type ShopCategory, type ShopFit, type ShopOffer, type ShopOrder, type ShopPart,
@@ -227,11 +228,10 @@ function OrdersQueue() {
 }
 
 export function PartsShopCrm({ viewer, section }: { viewer: Viewer | null; section: keyof typeof partsCrmPages }) {
-  const admin = viewer?.role === "ADMIN";
-  const allowed = admin || (section === "orders" && viewer?.role === "RECEPTIONIST");
+  const allowed = hasCrmSection(viewer, shopCrmSections[section]);
   return <section className="journal shop-crm" aria-labelledby="shop-crm-title">
     <header className="journal-title"><h1 id="shop-crm-title" tabIndex={-1}>{partsCrmPages[section].title}</h1></header>
-    {!allowed ? <p>{section === "orders" ? "Раздел доступен администратору и приёмщику." : "Раздел доступен администратору."}
+    {!allowed ? <p>{viewer ? "Доступ к разделу отключён для вашей роли." : "Войдите под учётной записью сотрудника."}
       {!viewer && <> <Link to="/vhod/">Войти</Link></>}</p> :
       section === "orders" ? <OrdersQueue /> : <CatalogueAdmin key={section} section={section} />}
   </section>;
@@ -296,8 +296,8 @@ function CatalogueAdmin({ section }: { section: AdminSection }) {
     setBusy(true);
     setError("");
     const query = section === "parts"
-      ? new URLSearchParams({ q: filters.search, category: filters.category, page: String(filters.page) })
-      : new URLSearchParams({ view: "metadata" });
+      ? new URLSearchParams({ section, q: filters.search, category: filters.category, page: String(filters.page) })
+      : new URLSearchParams({ section });
     const timer = window.setTimeout(() => {
       void api<ShopAdmin>(`shop/admin?${query}`, { signal: controller.signal }).then(result => {
         if (!controller.signal.aborted) setData(result);

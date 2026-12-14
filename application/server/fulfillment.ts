@@ -6,6 +6,7 @@ import { Prisma } from "@prisma/client";
 import type { Request, Response } from "express";
 import { paymentCorrectionReasonLimit, type PaymentMethod } from "../shared/services";
 import { currentAccount, db } from "./auth";
+import { requireCrmSection } from "./crm-access";
 import { estimateTotal, lockBooking, maxOrderAmount, visibleBooking } from "./estimates";
 import { recordAudit } from "./audit-log";
 
@@ -67,8 +68,8 @@ function outstanding(id: number): Prisma.EstimateItemWhereInput {
 }
 
 async function requireRole(request: Request, role: "ADMIN" | "RECEPTIONIST" | "MECHANIC") {
-  const account = await currentAccount(request);
-  if (account?.role !== role) throw new ForbiddenException();
+  const account = await requireCrmSection(request, "journal");
+  if (account.role !== role) throw new ForbiddenException();
   return account;
 }
 
@@ -123,7 +124,7 @@ export class FulfillmentController {
   @Get("suppliers")
   async suppliers(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
     response.setHeader("Cache-Control", "no-store");
-    const role = (await currentAccount(request))?.role;
+    const { role } = await requireCrmSection(request, ["journal", "shopSuppliers"]);
     if (role !== "ADMIN" && role !== "RECEPTIONIST") throw new ForbiddenException();
     return db.supplier.findMany({ where: role === "ADMIN" ? {} : { active: true },
       select: { id: true, name: true, contact: true, active: true }, orderBy: { name: "asc" } });
@@ -131,7 +132,7 @@ export class FulfillmentController {
 
   @Post("suppliers")
   async supplier(@Body() body: Record<string, unknown>, @Req() request: Request) {
-    await requireRole(request, "ADMIN");
+    await requireCrmSection(request, "shopSuppliers");
     try {
       return await db.supplier.create({ data: supplierFields(body) });
     } catch (error) { supplierConflict(error); }
@@ -139,7 +140,7 @@ export class FulfillmentController {
 
   @Patch("suppliers/:id")
   async editSupplier(@Param("id", ParseIntPipe) id: number, @Body() body: Record<string, unknown>, @Req() request: Request) {
-    await requireRole(request, "ADMIN");
+    await requireCrmSection(request, "shopSuppliers");
     if (id < 1 || id > 2_147_483_647) throw new NotFoundException("Поставщик не найден.");
     try {
       return await db.supplier.update({ where: { id }, data: supplierFields(body) });

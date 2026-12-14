@@ -3,7 +3,8 @@ import { BadRequestException, Body, Controller, ForbiddenException, Get, Header,
 import { Prisma, type PriceItem } from "@prisma/client";
 import type { Request } from "express";
 import type { PriceEntry, PublicService } from "../shared/services";
-import { currentAccount, db } from "./auth";
+import { db } from "./auth";
+import { requireCrmSection } from "./crm-access";
 
 function view({ id, kind, name, slug, description, price, active }: PriceItem): PriceEntry {
   return { id, kind, name, slug, description, price: price.toNumber(), active };
@@ -30,10 +31,6 @@ function priceFields(body: Record<string, unknown> | undefined, kind: PriceEntry
   return { name, description, active: body.active, price: readPrice(body.price) };
 }
 
-async function requireAdmin(request: Request) {
-  if ((await currentAccount(request))?.role !== "ADMIN") throw new ForbiddenException("Прайс-лист редактирует администратор.");
-}
-
 @Controller()
 export class CatalogController {
   @Get("services")
@@ -49,18 +46,21 @@ export class CatalogController {
   @Get("price-list")
   @Header("Cache-Control", "no-store")
   async list(@Req() request: Request) {
-    const role = (await currentAccount(request))?.role;
-    if (role !== "ADMIN" && role !== "RECEPTIONIST") throw new ForbiddenException();
-    const items = await db.priceItem.findMany({
-      where: role === "ADMIN" ? {} : { active: true },
-      orderBy: { position: "asc" }
-    });
-    return items.map(view);
+    await requireCrmSection(request, "priceList");
+    return (await db.priceItem.findMany({ orderBy: { position: "asc" } })).map(view);
+  }
+
+  @Get("journal/price-list")
+  @Header("Cache-Control", "no-store")
+  async quotePrices(@Req() request: Request) {
+    const { role } = await requireCrmSection(request, "journal");
+    if (role !== "RECEPTIONIST") throw new ForbiddenException();
+    return (await db.priceItem.findMany({ where: { active: true }, orderBy: { position: "asc" } })).map(view);
   }
 
   @Post("price-list")
   async add(@Body() body: Record<string, unknown>, @Req() request: Request) {
-    await requireAdmin(request);
+    await requireCrmSection(request, "priceList");
     const kind = body?.kind;
     if (kind !== "WORK" && kind !== "PART") throw new BadRequestException("Выберите работу или запчасть.");
     const id = randomUUID();
@@ -71,7 +71,7 @@ export class CatalogController {
 
   @Patch("price-list/:id")
   async edit(@Param("id") id: string, @Body() body: Record<string, unknown>, @Req() request: Request) {
-    await requireAdmin(request);
+    await requireCrmSection(request, "priceList");
     const item = await db.priceItem.findUnique({ where: { id }, select: { kind: true } });
     if (!item) throw new NotFoundException("Позиция прайс-листа не найдена.");
     return view(await db.priceItem.update({

@@ -6,11 +6,13 @@ import { Prisma } from "@prisma/client";
 import { Workbook } from "exceljs";
 import type { Request, Response } from "express";
 import { roleLabels, staffRoles, type StaffRole } from "../shared/services";
-import { currentAccount, db, passwordHash, provisionAdminCode } from "./auth";
+import { db, passwordHash, provisionAdminCode } from "./auth";
+import { requireCrmSection } from "./crm-access";
 import { validDay } from "./slots";
 
+const directorySelect = { id: true, name: true, role: true, roles: true, active: true } as const;
 const select = {
-  id: true, name: true, email: true, role: true, roles: true, active: true,
+  ...directorySelect, email: true,
   passportSeries: true, passportNumber: true, contractNumber: true, contractStart: true, contractEnd: true
 } as const;
 type StaffRecord = Prisma.AccountGetPayload<{ select: typeof select }>;
@@ -74,8 +76,8 @@ function staffInput(body: Record<string, unknown> | undefined) {
 }
 
 async function adminId(request: Request) {
-  const account = await currentAccount(request);
-  if (account?.role !== "ADMIN") throw new ForbiddenException("Управление сотрудниками доступно администратору.");
+  const account = await requireCrmSection(request, "staff");
+  if (account.role !== "ADMIN") throw new ForbiddenException("Управление сотрудниками доступно администратору.");
   return account.id;
 }
 
@@ -121,7 +123,8 @@ export class StaffController {
   @Get()
   @Header("Cache-Control", "no-store")
   async list(@Req() request: Request) {
-    await adminId(request);
+    const account = await requireCrmSection(request, "staff");
+    if (account.role !== "ADMIN") return db.account.findMany({ where: staffWhere, select: directorySelect, orderBy: staffOrder });
     return (await db.account.findMany({ where: staffWhere, select, orderBy: staffOrder })).map(staffView);
   }
 

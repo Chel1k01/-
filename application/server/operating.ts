@@ -3,7 +3,8 @@ import { BadRequestException, Body, ConflictException, Controller, ForbiddenExce
 import { Prisma, type WorkSchedule } from "@prisma/client";
 import type { Request } from "express";
 import { hourLabel, weekdays, type ServicePostCalendar, type ServicePostSettings, type WorkWeek } from "../shared/services";
-import { currentAccount, db } from "./auth";
+import { db } from "./auth";
+import { requireCrmSection } from "./crm-access";
 
 const dayMs = 86_400_000;
 const moscowDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow", dateStyle: "short" });
@@ -68,10 +69,6 @@ export async function lockSchedule(tx: Prisma.TransactionClient, change = false)
   // Changes and visit reservations read the same timetable until their transactions finish.
   const lock = change ? Prisma.sql`pg_advisory_xact_lock(90426, 1)` : Prisma.sql`pg_advisory_xact_lock_shared(90426, 1)`;
   await tx.$executeRaw`SELECT ${lock}`;
-}
-
-async function requireAdmin(request: Request) {
-  if ((await currentAccount(request))?.role !== "ADMIN") throw new ForbiddenException("Настройки доступны администратору.");
 }
 
 function postFields(body: Record<string, unknown> | undefined) {
@@ -176,14 +173,22 @@ export class OperatingController {
   @Get("posts")
   @Header("Cache-Control", "no-store")
   async posts(@Req() request: Request) {
-    await requireAdmin(request);
+    await requireCrmSection(request, "posts");
     const records = await db.servicePost.findMany({ include: postSettings(todayInMoscow()), orderBy: { name: "asc" } });
     return records.map(postView);
   }
 
+  @Get("journal/posts")
+  @Header("Cache-Control", "no-store")
+  async journalPosts(@Req() request: Request) {
+    const account = await requireCrmSection(request, "journal");
+    if (account.role !== "ADMIN") throw new ForbiddenException();
+    return db.servicePost.findMany({ where: { active: true }, select: { id: true, name: true, active: true }, orderBy: { name: "asc" } });
+  }
+
   @Post("posts")
   async addPost(@Body() body: Record<string, unknown>, @Req() request: Request) {
-    await requireAdmin(request);
+    await requireCrmSection(request, "posts");
     const fields = postFields(body);
     const week = body?.week === undefined || body.week === null ? body?.week : weekInput(body.week);
     const mechanicIds = postMechanics(body?.mechanicIds);
@@ -202,7 +207,7 @@ export class OperatingController {
 
   @Patch("posts/:id")
   async editPost(@Param("id") id: string, @Body() body: Record<string, unknown>, @Req() request: Request) {
-    await requireAdmin(request);
+    await requireCrmSection(request, "posts");
     const fields = postFields(body);
     const week = body?.week === undefined || body.week === null ? body?.week : weekInput(body.week);
     const mechanicIds = postMechanics(body?.mechanicIds);
@@ -231,7 +236,7 @@ export class OperatingController {
 
   @Put("work-schedule")
   async saveSchedule(@Body() body: Record<string, unknown>, @Req() request: Request) {
-    await requireAdmin(request);
+    await requireCrmSection(request, "schedule");
     const week = weekInput(body?.week);
     await db.$transaction(async tx => {
       await lockSchedule(tx, true);

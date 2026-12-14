@@ -9,6 +9,7 @@ import { Prisma, type AuditAction, type Booking as StoredBooking } from "@prisma
 import express, { type Request, type Response } from "express";
 import { bookingServiceName, movableStages, stages, type Booking, type JournalBooking } from "../shared/services";
 import { authenticate, currentAccount, db, guestCookie, guestToken, passwordHash, readToken, seedDemoAccounts, signIn, signOut, verifyAdminCode, viewer } from "./auth";
+import { checkCrmSection, CrmAccessController, requireCrmSection } from "./crm-access";
 import { EstimatesController, lockBooking } from "./estimates";
 import { FulfillmentController, seedDemoSupplier } from "./fulfillment";
 import { AdminReportsController } from "./reports";
@@ -329,6 +330,7 @@ async function bookingScope(request: Request) {
   const account = await currentAccount(request);
   const guest = readToken(request, guestCookie);
   const staff = account?.role === "RECEPTIONIST";
+  if (staff) await checkCrmSection(account, "journal");
   const where = staff ? {} : account?.role === "CLIENT" ? { accountId: account.id }
     : !account && guest ? { owner: guest, accountId: null } : null;
   return { staff, where, actor: account };
@@ -342,7 +344,7 @@ class BookingsController {
   async account(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
     response.setHeader("Cache-Control", "no-store");
     const account = await currentAccount(request);
-    return { account: account ? viewer(account) : null };
+    return { account: account ? await viewer(account) : null };
   }
 
   @Post("account/register")
@@ -412,6 +414,7 @@ class BookingsController {
     const account = await currentAccount(request);
     if (!account) throw new UnauthorizedException("Войдите в учётную запись.");
     if (account.role !== "RECEPTIONIST" && account.role !== "ADMIN") throw new ForbiddenException("Журнал доступен мастеру-приёмщику.");
+    await checkCrmSection(account, "journal");
     if (workspaceRequested(query.view)) return bookingWorkspace(query, journalInclude, journalView);
     const records = await db.booking.findMany({ orderBy: { id: "desc" }, take: bookingPageSize, include: journalInclude });
     const id = selectedBooking(query.booking);
@@ -424,7 +427,9 @@ class BookingsController {
 
   @Get("mechanics")
   async mechanics(@Req() request: Request) {
-    if ((await currentAccount(request))?.role !== "ADMIN") throw new ForbiddenException();
+    const account = await currentAccount(request);
+    if (!account) throw new ForbiddenException();
+    await checkCrmSection(account, account.role === "ADMIN" ? ["journal", "posts"] : "posts");
     return db.account.findMany({ where: { roles: { has: "MECHANIC" }, active: true }, ...mechanicSelection, orderBy: { name: "asc" } });
   }
 
@@ -433,6 +438,7 @@ class BookingsController {
     response.setHeader("Cache-Control", "no-store");
     const account = await currentAccount(request);
     if (account?.role !== "MECHANIC") throw new ForbiddenException();
+    await checkCrmSection(account, "journal");
     const where = { mechanicId: account.id, cancelledAt: null };
     if (workspaceRequested(query.view)) return bookingWorkspace(query, assignmentInclude, assignmentView, account.id);
     const records = await db.booking.findMany({
@@ -450,6 +456,7 @@ class BookingsController {
   async stage(@Param("id", ParseIntPipe) id: number, @Body() body: Record<string, unknown>, @Req() request: Request) {
     const account = await currentAccount(request);
     if (!account) throw new UnauthorizedException();
+    await checkCrmSection(account, "journal");
     const where: Prisma.BookingWhereInput = { id, cancelledAt: null };
     let data: Prisma.BookingUncheckedUpdateManyInput;
     let action: AuditAction;
@@ -631,8 +638,7 @@ class BookingsController {
 
   @Post("bookings/manual")
   async bookManually(@Body() body: Record<string, unknown> | undefined, @Req() request: Request) {
-    const staff = await currentAccount(request);
-    if (staff?.role !== "RECEPTIONIST") throw new ForbiddenException("Ручная запись доступна мастеру-приёмщику.");
+    const staff = await requireCrmSection(request, "manualBooking");
     const customerId = cardId(body?.customerId);
     const id = cardId(body?.vehicleId);
     const channel = body?.channel;
@@ -725,7 +731,7 @@ class BookingsController {
 }
 
 @Module({
-  controllers: [BookingsController, CatalogController, OperatingController, EstimatesController, FulfillmentController, AdminReportsController, CommunicationsController, CustomersController, StaffController, AuditController, CustomerImportController, QuestionsController, ServiceReviewsController, PartsShopController, VehicleInstructionsController],
+  controllers: [BookingsController, CatalogController, OperatingController, EstimatesController, FulfillmentController, AdminReportsController, CommunicationsController, CustomersController, StaffController, AuditController, CustomerImportController, QuestionsController, ServiceReviewsController, PartsShopController, VehicleInstructionsController, CrmAccessController],
   providers: [ReminderScheduler]
 })
 class AppModule {}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { instructionAndAuditRoles } from "../shared/admin";
+import { crmGroups, crmSectionIds, crmSections, crmStartPath, hasCrmSection, roleAccessPath } from "../shared/crm-access";
 import { bookingChannels, roleLabels, stages, type Booking, type CustomerCard, type JournalBooking, type PublicService, type ServicePost, type Viewer } from "../shared/services";
 import { api, ApiError } from "./api";
 import { Estimates } from "./Estimates";
@@ -12,6 +12,7 @@ import { BookingAnchor, BookingChat, Notifications } from "./Communications";
 import { carName, CustomerPicker, CustomersDirectory, Garage, ServiceHistory } from "./Customers";
 import { useAppointmentSlots, VisitChanges, VisitDate, VisitTimes } from "./AppointmentSlots";
 import { RoleSwitcher, Staff } from "./Staff";
+import { RoleAccess } from "./RoleAccess";
 import { PriceList, ServiceOperatingPage } from "./PriceList";
 import { AuditLog, CustomerImport } from "./DataAdministration";
 import { rubles } from "./money";
@@ -94,7 +95,7 @@ function BookingForm({ viewer, catalog, manual = false }: { viewer: Viewer | nul
   const [profile, setProfile] = useState<CustomerCard>();
   const [manualCustomer, setManualCustomer] = useState<CustomerCard>();
   const [vehicleChoice, setVehicleChoice] = useState<string>();
-  const allowed = manual ? viewer?.role === "RECEPTIONIST" : !viewer || viewer.role === "CLIENT";
+  const allowed = manual ? hasCrmSection(viewer, "manualBooking") : !viewer || viewer.role === "CLIENT";
   const requestedDay = manual ? null : query.get("day");
   const requestedTime = manual ? null : query.get("time");
   const today = moscowDay.format(new Date());
@@ -154,7 +155,8 @@ function BookingForm({ viewer, catalog, manual = false }: { viewer: Viewer | nul
     <p className="sub">Время визита указано по Москве.</p>
     <CatalogNotice {...catalog} />
     <form onSubmit={submit} key={hasPackage ? JSON.stringify(packageIds) : requestedService ?? ""}>
-      {manual && <CustomerPicker initial={query.get("customer")} selected={manualCustomer} onPick={setManualCustomer} />}
+      {manual && <CustomerPicker initial={query.get("customer")} selected={manualCustomer} onPick={setManualCustomer}
+        canOpenDirectory={hasCrmSection(viewer, "customers")} />}
       {card && (manual || card.vehicles.length > 0) && <label>Автомобиль<select value={selection} onChange={event => setVehicleChoice(event.target.value)} required={manual}>
         <option value="" disabled={manual}>{manual ? "Выберите автомобиль" : "Указать автомобиль вручную"}</option>
         {card.vehicles.map(car => <option key={car.id} value={car.id}>{carName(car)}</option>)}
@@ -186,7 +188,8 @@ function BookingForm({ viewer, catalog, manual = false }: { viewer: Viewer | nul
       <button className="btn btn-primary" disabled={!services?.length || !ready || !picker.valid || !validPackage || pending || (manual && (!manualCustomer?.phone || !vehicle))}>{manual ? "Создать заявку" : "Отправить заявку"}</button>
       <p className="feedback" role="status">{status}</p>
     </form>
-    <Link to={manual ? "/zhurnal/" : "/kabinet/"}>{manual ? "Перейти к журналу заявок" : "Перейти к моим заявкам"}</Link>
+    {(!manual || hasCrmSection(viewer, "journal")) &&
+      <Link to={manual ? "/zhurnal/" : "/kabinet/"}>{manual ? "Перейти к журналу заявок" : "Перейти к моим заявкам"}</Link>}
   </section>;
 }
 
@@ -276,7 +279,7 @@ function SignIn({ setViewer }: { setViewer: (viewer: Viewer) => void }) {
         body: JSON.stringify({ ...Object.fromEntries(form), consent: form.has("consent") })
       });
       setViewer(viewer);
-      navigate(viewer.role === "CLIENT" ? clientDestination : "/zhurnal/");
+      navigate(viewer.role === "CLIENT" ? clientDestination : crmStartPath(viewer));
     } catch (error) {
       if (emailField.current?.value.trim().toLowerCase() !== submittedEmail) return;
       if (!register && error instanceof ApiError && error.status === 412) setChallengedEmail(submittedEmail);
@@ -336,7 +339,7 @@ function Journal({ viewer }: { viewer: Viewer | null }) {
   const [pending, setPending] = useState(false);
   const isMechanic = viewer?.role === "MECHANIC";
   const isAdmin = viewer?.role === "ADMIN";
-  const canRead = isMechanic || isAdmin || viewer?.role === "RECEPTIONIST";
+  const canRead = hasCrmSection(viewer, "journal");
   const cursor = cursors.at(-1);
   const listedEntry = page?.records.find(entry => entry.id === linkedId);
   const selected = listedEntry ?? (page?.selected?.id === linkedId ? page?.selected : undefined);
@@ -368,14 +371,14 @@ function Journal({ viewer }: { viewer: Viewer | null }) {
   }, [canRead, isMechanic, linkedId, revision, filters, cursor, view]);
 
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!isAdmin || !canRead) return;
     const controller = new AbortController();
     api<Mechanic[]>("mechanics", { signal: controller.signal }).then(setMechanics)
       .catch(error => { if (!controller.signal.aborted) setError(error.message); });
-    api<ServicePost[]>("posts", { signal: controller.signal }).then(posts => setServicePosts(posts.filter(post => post.active)))
+    api<ServicePost[]>("journal/posts", { signal: controller.signal }).then(posts => setServicePosts(posts.filter(post => post.active)))
       .catch(error => { if (!controller.signal.aborted) setError(error.message); });
     return () => controller.abort();
-  }, [isAdmin, revision]);
+  }, [canRead, isAdmin, revision]);
 
   function changeFilters(next: JournalFilters) {
     setCursors([]);
@@ -483,7 +486,7 @@ function Journal({ viewer }: { viewer: Viewer | null }) {
   return <section className="journal" aria-labelledby="journal-title">
     <header className="journal-title">
       <h1 id="journal-title">{isMechanic ? "Мои назначения" : "Журнал заявок"}</h1>
-      {viewer.role === "RECEPTIONIST" && <Link className="crm-button crm-button--primary" to="/ruchnaya-zapis/">Создать заявку</Link>}
+      {hasCrmSection(viewer, "manualBooking") && <Link className="crm-button crm-button--primary" to="/ruchnaya-zapis/">Создать заявку</Link>}
     </header>
     <JournalFilterForm filters={filters} mechanic={isMechanic} onChange={changeFilters} />
     {error && <p className="journal-error" role="alert">{error}</p>}
@@ -567,53 +570,25 @@ function Journal({ viewer }: { viewer: Viewer | null }) {
   }
 }
 
-const workplacePaths = ["/zhurnal", "/ruchnaya-zapis", "/klienty", "/istoriya", "/kalendar", "/otchety", "/sotrudniki",
-  "/spravochniki", "/instruktsii", "/prays-list", "/posty", "/grafik-raboty", "/zhurnal-deystviy", "/import", "/zakaz-naryad",
-  "/voprosy-klientov", "/otzyvy-klientov", "/magazin-crm"];
-
-const serviceDeskRoles = ["ADMIN", "RECEPTIONIST"] as const;
-const adminRole = ["ADMIN"] as const;
+const workplacePaths = new Set([...crmSectionIds.map(id => crmSections[id].path.split("/")[1]), roleAccessPath.split("/")[1],
+  "istoriya", "zakaz-naryad", "spravochniki"]);
 const partsCrmSections = Object.keys(partsCrmPages) as (keyof typeof partsCrmPages)[];
-const workplaceSections: readonly {
-  id: string;
-  title: string;
-  links: readonly { path: string; title: string; roles: readonly Viewer["role"][] }[];
-}[] = [
-  { id: "parts", title: "Автозапчасти", links: [
-    ...partsCrmSections.map(section => ({ ...partsCrmPages[section], roles: section === "orders" ? serviceDeskRoles : adminRole }))
-  ] },
-  { id: "service", title: "Сервис", links: [
-    { path: "/zhurnal/", title: "Заявки", roles: serviceDeskRoles },
-    { path: "/zhurnal/", title: "Мои назначения", roles: ["MECHANIC"] },
-    { path: "/ruchnaya-zapis/", title: "Ручная запись", roles: ["RECEPTIONIST"] },
-    { path: "/klienty/", title: "Клиенты и автомобили", roles: serviceDeskRoles },
-    { path: "/kalendar/", title: "Календарь постов", roles: ["ADMIN"] },
-    { path: "/prays-list/", title: "Прайс-лист", roles: adminRole },
-    { path: "/posty/", title: "Посты", roles: adminRole },
-    { path: "/grafik-raboty/", title: "График работы", roles: adminRole },
-    { path: "/voprosy-klientov/", title: "Вопросы клиентов", roles: serviceDeskRoles },
-    { path: "/otzyvy-klientov/", title: "Отзывы клиентов", roles: serviceDeskRoles }
-  ] },
-  { id: "administration", title: "Администрирование", links: [
-    { path: "/otchety/", title: "Отчёты", roles: ["ADMIN"] },
-    { path: "/sotrudniki/", title: "Сотрудники", roles: ["ADMIN"] },
-    { path: "/instruktsii/", title: "Инструкции", roles: instructionAndAuditRoles },
-    { path: "/zhurnal-deystviy/", title: "Журнал действий", roles: instructionAndAuditRoles },
-    { path: "/import/", title: "Импорт клиентов", roles: ["ADMIN"] }
-  ] }
-];
 
 function WorkplaceNavigation({ viewer, open, onNavigate }: { viewer: Viewer; open: boolean; onNavigate: () => void }) {
   return <aside className="workplace-side" id="workplace-navigation" data-open={open}>
     <nav aria-label="Разделы CRM">
-      {workplaceSections.map(section => {
-        const links = section.links.filter(link => link.roles.includes(viewer.role));
-        if (!links.length) return null;
-        const labelId = `workplace-nav-${section.id}`;
-        return <div className="workplace-nav-group" role="group" aria-labelledby={labelId} key={section.id}>
-          <h2 id={labelId}>{section.title}</h2>
+      {Object.entries(crmGroups).map(([group, groupTitle]) => {
+        const links = crmSectionIds.filter(id => crmSections[id].group === group && hasCrmSection(viewer, id));
+        const editRoles = group === "administration" && viewer.role === "ADMIN";
+        if (!links.length && !editRoles) return null;
+        const labelId = `workplace-nav-${group}`;
+        return <div className="workplace-nav-group" role="group" aria-labelledby={labelId} key={group}>
+          <h2 id={labelId}>{groupTitle}</h2>
           <ul>
-            {links.map(({ path, title }) => <li key={path}><NavLink to={path} onClick={onNavigate}>{title}</NavLink></li>)}
+            {links.map(id => <li key={id}><NavLink to={crmSections[id].path} onClick={onNavigate}>
+              {id === "journal" && viewer.role === "MECHANIC" ? "Мои назначения" : crmSections[id].title}
+            </NavLink></li>)}
+            {editRoles && <li><NavLink to={roleAccessPath} onClick={onNavigate}>Права ролей</NavLink></li>}
           </ul>
         </div>;
       })}
@@ -632,7 +607,10 @@ function App() {
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [authStatus, setAuthStatus] = useState("");
   const [catalog, setCatalog] = useState<PublicCatalog>({});
-  const workplace = viewer && viewer.role !== "CLIENT" && workplacePaths.includes(`/${pathname.split("/")[1]}`) ? viewer : null;
+  const normalizedPath = pathname.toLowerCase().replace(/\/?$/, "/");
+  const activeSection = crmSectionIds.find(id => crmSections[id].path === normalizedPath);
+  const workplace = viewer && viewer.role !== "CLIENT" && workplacePaths.has(normalizedPath.split("/")[1]) ? viewer : null;
+  const blockedSection = viewer && activeSection && !hasCrmSection(viewer, activeSection) ? activeSection : undefined;
   useEffect(() => { setWorkplaceMenuOpen(false); }, [pathname, workplace?.role]);
   useEffect(() => {
     if (!workplaceMenuOpen) return;
@@ -650,6 +628,18 @@ function App() {
       .catch(error => { if (!controller.signal.aborted) setAuthStatus(error.message); });
     return () => controller.abort();
   }, []);
+  useEffect(() => {
+    if (!workplace) return;
+    const request = new AbortController();
+    function syncAccess() {
+      void api<{ account: Viewer | null }>("account", { signal: request.signal }).then(({ account }) => {
+        if (!request.signal.aborted) setViewer(account);
+      }).catch(() => undefined);
+    }
+    window.addEventListener("focus", syncAccess);
+    const timer = window.setInterval(syncAccess, 15_000);
+    return () => { request.abort(); window.removeEventListener("focus", syncAccess); window.clearInterval(timer); };
+  }, [workplace?.id, workplace?.role]);
   useEffect(() => {
     const sameJournal = previousPath.current === pathname && pathname.replace(/\/$/, "") === "/zhurnal";
     previousPath.current = pathname;
@@ -684,7 +674,7 @@ function App() {
   const sessionKey = viewer ? `${viewer.id}:${viewer.role}` : "guest";
   function switchRole(next: Viewer) {
     setViewer(next);
-    navigate(next.role === "CLIENT" ? "/kabinet/" : "/zhurnal/");
+    navigate(crmStartPath(next));
   }
   return <>
     {workplace ? <header className="top workplace-top" onClickCapture={event => {
@@ -710,14 +700,14 @@ function App() {
       </div>
       <div className="right">
         <button className="auth-logout" onClick={() => void logout()}>Выйти</button>
-        <Notifications key={sessionKey} role={workplace.role} iconOnly />
+        {hasCrmSection(workplace, "journal") && <Notifications key={sessionKey} role={workplace.role} iconOnly />}
       </div>
     </header> : <CustomerHeader viewer={viewer} onLogout={() => void logout()} />}
     <main className={workplace ? "workplace" : undefined}>
       {workplace && <WorkplaceNavigation viewer={workplace} open={workplaceMenuOpen} onNavigate={() => setWorkplaceMenuOpen(false)} />}
       <div className={workplace ? "workplace-content" : "public-content public-content--garage"}>
       {authStatus && <p className="info feedback" role="status">{authStatus}</p>}
-      <Routes>
+      {blockedSection ? <Info title={crmSections[blockedSection].title}><p>Раздел недоступен для этой роли.</p></Info> : <Routes>
         <Route path="/" element={<GarageHome {...catalog} viewer={viewer} />} />
         <Route path="/uslugi/" element={<ServiceConfigurator {...catalog} viewer={viewer} full />} />
         <Route path="/ceny/" element={<Navigate to={{ pathname: "/uslugi/", hash, search }} replace />} />
@@ -738,6 +728,7 @@ function App() {
         <Route path="/kalendar/" element={<Calendar viewer={viewer} />} />
         <Route path="/otchety/" element={<Reports viewer={viewer} />} />
         <Route path="/sotrudniki/" element={<Staff key={sessionKey} viewer={viewer} onCurrentChanged={() => void refreshAccount()} />} />
+        <Route path={roleAccessPath} element={<RoleAccess key={sessionKey} viewer={viewer} onSaved={() => void refreshAccount()} />} />
         <Route path="/spravochniki/" element={<Navigate to="/instruktsii/" replace />} />
         <Route path="/instruktsii/" element={<VehicleInstructions key={sessionKey} viewer={viewer} />} />
         <Route path="/prays-list/" element={<PriceList key="work-prices" viewer={viewer} />} />
@@ -753,7 +744,7 @@ function App() {
         <Route path="/otzyv/" element={<ReviewPage key={sessionKey} viewer={viewer} />} />
         <Route path="/usloviya-zapisi/" element={<BookingConditions />} />
         <Route path="/politika-konfidencialnosti/" element={<PrivacyInformation />} />
-      </Routes>
+      </Routes>}
       </div>
     </main>
     {workplace ? <footer className="workplace-footer">

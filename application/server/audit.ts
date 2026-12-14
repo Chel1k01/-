@@ -1,8 +1,9 @@
-import { BadRequestException, Controller, ForbiddenException, Get, Header, Query, Req } from "@nestjs/common";
+import { BadRequestException, Controller, Get, Header, Query, Req } from "@nestjs/common";
 import { Prisma, type AuditEvent } from "@prisma/client";
 import type { Request } from "express";
-import { auditLabels, instructionAndAuditRoles } from "../shared/admin";
-import { currentAccount, db } from "./auth";
+import { auditLabels } from "../shared/admin";
+import { db } from "./auth";
+import { requireCrmSection } from "./crm-access";
 import { validDay } from "./slots";
 
 const pageSize = 50;
@@ -22,10 +23,7 @@ export class AuditController {
   @Header("Cache-Control", "no-store")
   async list(@Req() request: Request, @Query("action") action: unknown,
     @Query("from") from: unknown, @Query("to") to: unknown, @Query("booking") booking: unknown, @Query("before") before: unknown) {
-    const account = await currentAccount(request);
-    if (!account || !instructionAndAuditRoles.includes(account.role)) {
-      throw new ForbiddenException("Журнал действий доступен администратору и механику.");
-    }
+    const account = await requireCrmSection(request, "audit");
     if ((from !== undefined && !validDay(from)) || (to !== undefined && !validDay(to)) ||
         (typeof from === "string" && typeof to === "string" && from > to)) {
       throw new BadRequestException("Проверьте даты периода.");
@@ -37,9 +35,9 @@ export class AuditController {
     const end = typeof to === "string" ? new Date(Date.parse(`${to}T00:00:00+03:00`) + 86_400_000) : undefined;
     const bookingId = queryId(booking);
     const cursor = queryId(before);
-    const mechanic = account.role === "MECHANIC";
-    const actorName = mechanic ? Prisma.sql`CASE WHEN e."actorRole" = 'CLIENT' THEN NULL ELSE e."actorName" END` : Prisma.sql`e."actorName"`;
-    const details = mechanic ? Prisma.sql`NULL::jsonb` : Prisma.sql`e."details"`;
+    const restricted = account.role !== "ADMIN";
+    const actorName = restricted ? Prisma.sql`CASE WHEN e."actorRole" = 'CLIENT' THEN NULL ELSE e."actorName" END` : Prisma.sql`e."actorName"`;
+    const details = restricted ? Prisma.sql`NULL::jsonb` : Prisma.sql`e."details"`;
     const filters = [
       typeof action === "string" ? Prisma.sql`e."action" = ${action}::"AuditAction"` : Prisma.empty,
       bookingId === undefined ? Prisma.empty : Prisma.sql`e."bookingId" = ${bookingId}`,
@@ -47,13 +45,16 @@ export class AuditController {
       start ? Prisma.sql`e."createdAt" >= (${start.toISOString()}::timestamptz AT TIME ZONE 'UTC')` : Prisma.empty,
       end ? Prisma.sql`e."createdAt" < (${end.toISOString()}::timestamptz AT TIME ZONE 'UTC')` : Prisma.empty
     ];
-    if (mechanic) {
+    if (restricted) {
+      const mechanic = account.role === "MECHANIC";
+      const bookingEvents = mechanic ? Prisma.sql`EXISTS (
+        SELECT 1 FROM "Booking" b
+        WHERE b."id" = e."bookingId" AND b."mechanicId" = ${account.id} AND b."cancelledAt" IS NULL
+      )` : Prisma.sql`e."bookingId" IS NOT NULL`;
+      const loginEvent = mechanic ? Prisma.empty : Prisma.sql`AND e."action" = 'LOGIN'`;
       filters.push(Prisma.sql`(
-        (e."bookingId" IS NULL AND e."actorId" = ${account.id} AND e."actorRole" = 'MECHANIC')
-        OR EXISTS (
-          SELECT 1 FROM "Booking" b
-          WHERE b."id" = e."bookingId" AND b."mechanicId" = ${account.id} AND b."cancelledAt" IS NULL
-        )
+        (e."bookingId" IS NULL AND e."actorId" = ${account.id} AND e."actorRole" = ${account.role}::"Role" ${loginEvent})
+        OR ${bookingEvents}
       ) AND e."action" NOT IN ('CUSTOMER_IMPORT', 'PAYMENT_RECORDED')
         AND (e."action" <> 'WORK_ORDER_UPDATED' OR e."details" IS NULL)`);
     }

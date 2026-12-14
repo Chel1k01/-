@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { stages, type CalendarData, type ReportData, type Role, type Viewer } from "../shared/services";
+import { hasCrmSection, type CrmSectionId } from "../shared/crm-access";
+import { stages, type CalendarData, type ReportData, type Viewer } from "../shared/services";
 import { api } from "./api";
 import { rubles as money } from "./money";
 import { ReportCharts } from "./ReportCharts";
@@ -15,18 +16,19 @@ function shiftDay(day: string, days: number) {
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 }
-export function AdminPage({ title, viewer, roles, children }: {
-  title: string; viewer: Viewer | null; roles?: readonly Role[]; children: ReactNode;
+export function AdminPage({ title, viewer, section, children }: {
+  title: string; viewer: Viewer | null; section?: CrmSectionId; children: ReactNode;
 }) {
-  const allowed = viewer && (roles ? roles.includes(viewer.role) : viewer.role === "ADMIN");
+  const allowed = section ? hasCrmSection(viewer, section) : viewer?.role === "ADMIN";
   return <section className="page info admin-page"><h1>{title}</h1>
-    {allowed ? children : viewer ? <p>{roles ? "Раздел недоступен для этой роли." : "Раздел доступен администратору."}</p>
-      : <p><Link to="/vhod/">Войдите</Link> {roles ? "под учётной записью сотрудника." : "как администратор."}</p>}
+    {allowed ? children : viewer ? <p>{section ? "Раздел недоступен для этой роли." : "Раздел доступен администратору."}</p>
+      : <p><Link to="/vhod/">Войдите</Link> {section ? "под учётной записью сотрудника." : "как администратор."}</p>}
   </section>;
 }
 
 export function Calendar({ viewer }: { viewer: Viewer | null }) {
-  const allowed = viewer?.role === "ADMIN";
+  const allowed = hasCrmSection(viewer, "calendar");
+  const canAssign = viewer?.role === "ADMIN" && hasCrmSection(viewer, "journal");
   const [day, setDay] = useState(today);
   const [calendar, setCalendar] = useState<CalendarData>();
   const [mechanic, setMechanic] = useState("");
@@ -104,7 +106,7 @@ export function Calendar({ viewer }: { viewer: Viewer | null }) {
     if (selectedBooking && post) void assign(selectedBooking.id, post.id);
   }
 
-  return <AdminPage title="Календарь загрузки" viewer={viewer}>
+  return <AdminPage title="Календарь загрузки" viewer={viewer} section="calendar">
     <div className="post-calendar-daybar">
       {day && <strong>{dayTitle.format(new Date(`${day}T12:00:00Z`))}</strong>}
       <nav aria-label="Дата в календаре">
@@ -115,7 +117,7 @@ export function Calendar({ viewer }: { viewer: Viewer | null }) {
     </div>
     <div className="assignment-form calendar-settings">
       <label>Дата визита<input type="date" value={day} onChange={event => selectDay(event.target.value)} /></label>
-      {data && <label>Механик для назначения<select value={mechanicId || ""} onChange={event => setMechanic(event.target.value)}>
+      {data && canAssign && <label>Механик для назначения<select value={mechanicId || ""} onChange={event => setMechanic(event.target.value)}>
         {!data.mechanics.length && <option value="">Нет механиков</option>}
         {data.mechanics.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>}
@@ -130,8 +132,8 @@ export function Calendar({ viewer }: { viewer: Viewer | null }) {
         <div><dt>Без механика</dt><dd>{data.entries.filter(entry => !entry.mechanic).length}</dd></div>
         <div><dt>Ждут запчасти</dt><dd>{data.entries.filter(entry => entry.stage === "WAITING_PARTS").length}</dd></div>
       </dl>
-      <p className="post-calendar-note">Время московское. Для назначения перетащите подтверждённую заявку на пост в её час визита или выберите заявку и пост в форме.</p>
-      {candidates.length > 0 && <form className="assignment-form calendar-settings" onSubmit={submit} key={day}>
+      <p className="post-calendar-note">Время московское.{canAssign && " Для назначения перетащите подтверждённую заявку на пост в её час визита или выберите заявку и пост в форме."}</p>
+      {canAssign && candidates.length > 0 && <form className="assignment-form calendar-settings" onSubmit={submit} key={day}>
         <label>Заявка<select name="booking" required value={selectedBooking ? bookingId : ""} onChange={event => setBookingId(event.target.value)}><option value="" disabled>Выберите заявку</option>
           {candidates.map(item => <option key={item.id} value={item.id}>№{item.id} · {item.time} · {item.car}</option>)}
         </select></label>
@@ -165,14 +167,16 @@ export function Calendar({ viewer }: { viewer: Viewer | null }) {
               }
             }}>
               {entries.map(entry => {
-                const draggable = !pending && Boolean(mechanicId && assignablePosts.length) && (entry.stage === "CONFIRMED" || entry.stage === "ASSIGNED");
+                const draggable = canAssign && !pending && Boolean(mechanicId && assignablePosts.length) && (entry.stage === "CONFIRMED" || entry.stage === "ASSIGNED");
                 return <article className="post-calendar-visit" key={entry.id} data-stage={entry.stage}
                   draggable={draggable} onDragStart={event => {
                     setDragging(entry.id);
                     event.dataTransfer.effectAllowed = "move";
                     event.dataTransfer.setData(calendarDragType, String(entry.id));
                   }} onDragEnd={() => setDragging(undefined)}>
-                  <Link to={`/zhurnal/#booking-${entry.id}`} draggable={false}>№{entry.id} · {entry.car}</Link>
+                  {hasCrmSection(viewer, "journal") && (viewer?.role !== "MECHANIC" || entry.mechanic?.id === viewer.id)
+                    ? <Link to={`/zhurnal/#booking-${entry.id}`} draggable={false}>№{entry.id} · {entry.car}</Link>
+                    : <strong>№{entry.id} · {entry.car}</strong>}
                   <span>{entry.serviceName}</span>
                   <span>{stages[entry.stage]}{entry.mechanic && ` · ${entry.mechanic.name}`}</span>
                 </article>;
@@ -199,60 +203,120 @@ function ReportTable({ title, headers, rows }: { title: string; headers: string[
   </section>;
 }
 
+type ReportRange = Pick<ReportData, "from" | "to">;
+type CalendarPeriod = "month" | "quarter";
+const reportDate = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeZone: "UTC" });
+const monthAndYear = new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric", timeZone: "UTC" });
+const reportAmount = new Intl.NumberFormat("ru-RU");
+
+function calendarPeriod(anchor: string, mode: CalendarPeriod, offset = 0): ReportRange {
+  const date = new Date(`${anchor}T00:00:00Z`);
+  const span = mode === "month" ? 1 : 3;
+  const month = Math.floor(date.getUTCMonth() / span) * span + offset * span;
+  date.setUTCMonth(month, 1);
+  const from = date.toISOString().slice(0, 10);
+  date.setUTCMonth(date.getUTCMonth() + span, 0);
+  return { from, to: date.toISOString().slice(0, 10) };
+}
+
+function periodName(from: string, mode: CalendarPeriod) {
+  const date = new Date(`${from}T00:00:00Z`);
+  if (mode === "month") return monthAndYear.format(date);
+  return `${Math.floor(date.getUTCMonth() / 3) + 1}-й квартал ${date.getUTCFullYear()}`;
+}
+
+function formatReportDate(day: string) {
+  return reportDate.format(new Date(`${day}T00:00:00Z`));
+}
+
 export function Reports({ viewer }: { viewer: Viewer | null }) {
-  const [period, setPeriod] = useState(() => ({ from: shiftDay(today(), -44), to: today() }));
+  const [period, setPeriod] = useState(() => {
+    const to = today();
+    return { from: shiftDay(to, -44), to };
+  });
+  const [mode, setMode] = useState<CalendarPeriod | "custom">("custom");
   const [from, setFrom] = useState(period.from);
   const [to, setTo] = useState(period.to);
   const [report, setReport] = useState<ReportData>();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const allowed = hasCrmSection(viewer, "reports");
 
   useEffect(() => {
-    if (viewer?.role !== "ADMIN") return;
+    if (!allowed) return;
     const controller = new AbortController();
     setPending(true);
     setError("");
-    api<ReportData>(`reports?${new URLSearchParams(period)}`, { signal: controller.signal }).then(setReport)
+    api<ReportData>(`reports?${new URLSearchParams(period)}`, { signal: controller.signal })
+      .then(result => { if (!controller.signal.aborted) setReport(result); })
       .catch(problem => { if (!controller.signal.aborted) setError(problem.message ?? "Не удалось сформировать отчёт."); })
       .finally(() => { if (!controller.signal.aborted) setPending(false); });
     return () => controller.abort();
-  }, [period, viewer?.role]);
+  }, [allowed, period]);
 
-  function usePeriod(nextFrom: string, nextTo: string) {
-    setFrom(nextFrom);
-    setTo(nextTo);
-    setPeriod({ from: nextFrom, to: nextTo });
+  function applyPeriod(range: ReportRange, displayMode: CalendarPeriod | "custom") {
+    setFrom(range.from);
+    setTo(range.to);
+    setMode(displayMode);
+    setPeriod(range);
   }
 
-  function previousMonth() {
-    const last = shiftDay(`${today().slice(0, 7)}-01`, -1);
-    usePeriod(`${last.slice(0, 7)}-01`, last);
+  function selectCalendarMode(nextMode: CalendarPeriod) {
+    if (mode === nextMode) return;
+    applyPeriod(calendarPeriod(mode === "custom" ? period.to : period.from, nextMode), nextMode);
   }
 
-  return <AdminPage title="Отчёты" viewer={viewer}>
-    <form className="assignment-form calendar-settings report-controls" onSubmit={event => { event.preventDefault(); usePeriod(from, to); }}>
-      <label>Начало периода<input type="date" required max={to} value={from} onChange={event => setFrom(event.target.value)} /></label>
-      <label>Конец периода<input type="date" required min={from} value={to} onChange={event => setTo(event.target.value)} /></label>
-      <button className="btn btn-primary" disabled={pending}>Сформировать отчёт</button>
-    </form>
-    <div className="report-range-actions report-controls">
-      <button type="button" className="btn btn-ghost" onClick={previousMonth}>Прошлый месяц</button>
-      <button type="button" className="btn btn-ghost" onClick={() => usePeriod(shiftDay(today(), -44), today())}>Последние 45 дней</button>
-    </div>
-    <p className="feedback" role="status">{error}</p>
-    {report && <div className="report-print">
-      <h2>Отчёт за {report.from} — {report.to}</h2>
-      <div className="estimate-actions report-controls">
-        <a className="btn btn-ghost" href={`/api/reports/xlsx?${new URLSearchParams({ from: report.from, to: report.to })}`}>Скачать XLSX</a>
-        <a className="btn btn-ghost" href={`/api/reports/pdf?${new URLSearchParams({ from: report.from, to: report.to })}`}>Скачать PDF</a>
-        <button className="btn btn-ghost" type="button" onClick={() => window.print()}>Печать</button>
+  const periodQuery = report && new URLSearchParams({ from: report.from, to: report.to });
+
+  return <AdminPage title="Отчёты" viewer={viewer} section="reports">
+    <div className="report-period report-controls">
+      <div className="report-period-toolbar">
+        <div className="report-period-modes" role="group" aria-label="Вид периода">
+          <button type="button" aria-pressed={mode === "month"} onClick={() => selectCalendarMode("month")}>По месяцам</button>
+          <button type="button" aria-pressed={mode === "quarter"} onClick={() => selectCalendarMode("quarter")}>По кварталам</button>
+          <button type="button" aria-pressed={mode === "custom"} onClick={() => setMode("custom")}>Свой период</button>
+        </div>
+        {mode !== "custom" && <nav className="report-period-step" aria-label="Переключение периода">
+          <button className="btn btn-ghost" type="button" aria-label={mode === "month" ? "Предыдущий месяц" : "Предыдущий квартал"}
+            disabled={period.from.startsWith("0001-01-")} onClick={() => applyPeriod(calendarPeriod(period.from, mode, -1), mode)}>‹</button>
+          <strong aria-live="polite">{periodName(period.from, mode)}</strong>
+          <button className="btn btn-ghost" type="button" aria-label={mode === "month" ? "Следующий месяц" : "Следующий квартал"}
+            disabled={period.to.startsWith("9999-12-")} onClick={() => applyPeriod(calendarPeriod(period.from, mode, 1), mode)}>›</button>
+        </nav>}
       </div>
+      {mode === "custom" && <form className="assignment-form calendar-settings" onSubmit={event => {
+        event.preventDefault();
+        applyPeriod({ from, to }, "custom");
+      }}>
+        <label>Начало периода<input type="date" required min="0001-01-01" max={to || "9999-12-31"} value={from} onChange={event => setFrom(event.target.value)} /></label>
+        <label>Конец периода<input type="date" required min={from || "0001-01-01"} max="9999-12-31" value={to} onChange={event => setTo(event.target.value)} /></label>
+        <button className="btn btn-primary" disabled={pending}>Сформировать отчёт</button>
+      </form>}
+      <div className="report-range-actions">
+        <button type="button" className="btn btn-ghost" onClick={() => applyPeriod(calendarPeriod(today(), "month", -1), "month")}>Прошлый месяц</button>
+        <button type="button" className="btn btn-ghost" onClick={() => applyPeriod(calendarPeriod(today(), "quarter", -1), "quarter")}>Прошлый квартал</button>
+        <button type="button" className="btn btn-ghost" onClick={() => {
+          const end = today();
+          applyPeriod({ from: shiftDay(end, -44), to: end }, "custom");
+        }}>Последние 45 дней</button>
+      </div>
+    </div>
+    <p className="feedback report-controls" role="status">{error || (pending ? "Формируем отчёт…" : "")}</p>
+    {report && <div className="report-print" aria-busy={pending}>
+      <header className="report-result-heading">
+        <h2>Отчёт за {formatReportDate(report.from)} — {formatReportDate(report.to)}</h2>
+        <div className="estimate-actions report-controls">
+          <a className="btn btn-primary" href={`/api/reports/xlsx?${periodQuery}`}>Скачать XLSX</a>
+          <a className="btn btn-ghost" href={`/api/reports/pdf?${periodQuery}`}>Скачать PDF</a>
+          <button className="btn btn-ghost" type="button" onClick={() => window.print()}>Печать</button>
+        </div>
+      </header>
       <dl className="report-metrics">
-        <div><dt>Заявки</dt><dd>{report.visits}</dd></div>
+        <div><dt>Заявки</dt><dd>{reportAmount.format(report.visits)}</dd></div>
         <div><dt>Выручка</dt><dd>{money.format(report.revenue)}</dd></div>
-        <div><dt>Оплаты</dt><dd>{report.payments}</dd></div>
-        <div><dt>Отмены</dt><dd>{report.cancellations.length}</dd></div>
-        <div><dt>Отзывы за период</dt><dd>{report.reviews.count}</dd></div>
+        <div><dt>Оплаты</dt><dd>{reportAmount.format(report.payments)}</dd></div>
+        <div><dt>Отмены</dt><dd>{reportAmount.format(report.cancellations.length)}</dd></div>
+        <div><dt>Отзывы за период</dt><dd>{reportAmount.format(report.reviews.count)}</dd></div>
         <div><dt>Средняя оценка</dt><dd>{report.reviews.rating == null ? "—" : report.reviews.rating.toFixed(1).replace(".", ",")}</dd></div>
       </dl>
       <p className="muted">Заявки и загрузка учитываются по дате визита. Выручка и отмены — по дате оплаты или отмены, по Москве.</p>
