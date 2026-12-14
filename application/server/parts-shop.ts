@@ -22,6 +22,7 @@ const brandReference = { ...reference, original: true } as const;
 const estimateSelection = { id: true, name: true, price: true, active: true } as const;
 const partDetails = {
   brand: { select: brandReference }, estimatePrice: { select: estimateSelection }, fits: { orderBy: { id: "asc" } },
+  photos: { take: 3, orderBy: { position: "asc" }, select: { url: true } },
   offers: { orderBy: [{ price: "asc" }, { id: "asc" }], include: { supplier: { select: reference } } },
   analogLinks: { select: { analogId: true } }
 } satisfies Prisma.ShopPartInclude;
@@ -126,10 +127,11 @@ function fitView(fits: Prisma.ShopFitGetPayload<object>[]): ShopFit[] {
 }
 
 function partView(part: Prisma.ShopPartGetPayload<{ include: typeof partDetails }>, publicOnly: boolean): ShopPart {
-  const { id, name, article, brand, category, description, active, demo, photoSet, fits, offers, estimatePrice } = part;
+  const { id, name, article, brand, category, description, active, demo, photoSet, photos, fits, offers, estimatePrice } = part;
   return {
     id, name, article, brand, category: category as ShopCategory, description, active, demo, photoSet, fits: fitView(fits), analogIds: [],
     origin: brand.original ? "ORIGINAL" : "ANALOG",
+    ...(photos.length && { photos }),
     ...(!publicOnly && { estimatePrice: estimatePrice ? { ...estimatePrice, price: estimatePrice.price.toNumber() } : null }),
     offers: offers.filter(offer => !publicOnly || (offer.active && offer.supplier.active))
       .map(({ id, supplier, price, compareAtPrice, stock, deliveryDays, active }) => ({

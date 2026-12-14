@@ -63,6 +63,7 @@ export type ShopPart = {
   id: number; name: string; article: string; brand: ShopBrand; category: ShopCategory;
   origin: "ORIGINAL" | "ANALOG"; estimatePrice?: ShopEstimatePrice | null;
   description: string; active: boolean; demo: boolean; photoSet: string | null; fits: ShopFit[]; offers: ShopOffer[]; analogIds: number[];
+  photos?: { url: string }[];
 };
 export const shopPageSize = 100;
 export const shopAdminPageSize = 40;

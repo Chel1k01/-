@@ -606,11 +606,25 @@ model ShopPart {
   estimatePrice PriceItem? @relation(fields: [estimatePriceId], references: [id], onDelete: SetNull)
   fits        ShopFit[]
   offers      ShopOffer[]
+  photos      ShopPartPhoto[]
   analogLinks ShopAnalog[] @relation("ShopAnalogSources")
   analogFor   ShopAnalog[] @relation("ShopAnalogTargets")
 
   @@unique([brandId, article])
   @@index([active, category])
+}
+
+model ShopPartPhoto {
+  id         Int      @id @default(autoincrement())
+  partId     Int
+  part       ShopPart @relation(fields: [partId], references: [id], onDelete: Cascade)
+  position   Int
+  url        String
+  sourceUrl  String
+  permission String
+
+  @@unique([partId, url])
+  @@unique([partId, position])
 }
 
 model ShopAnalog {
