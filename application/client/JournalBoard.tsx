@@ -5,8 +5,9 @@ import { api } from "./api";
 import { JournalResults, journalDate, journalStage, journalStages, type JournalFilters, type JournalRow, type JournalStage } from "./JournalWorkspace";
 
 export type StageTransition = {
-  action: "confirm" | "assign" | "diagnose" | "complete" | "close" | "cancel" | "pay" | "estimate" | "parts";
+  action: "confirm" | "assign" | "diagnose" | "complete" | "close" | "cancel" | "pay" | "estimate" | "parts" | "decision";
   stage: JournalStage;
+  otherStages?: readonly JournalStage[];
   label: string;
 };
 
@@ -31,13 +32,24 @@ const transitions: Partial<Record<Role, Partial<Record<Booking["stage"], StageTr
 
 export function journalTransitions(entry: JournalRow, role: Role): StageTransition[] {
   if (entry.cancelled) return [];
-  const primary = transitions[role]?.[entry.stage];
-  const available = primary ? [primary] : [];
-  if (role === "RECEPTIONIST" && entry.cancellable !== false &&
+  const allowedRoles = role === "ADMIN" ? ["RECEPTIONIST", "MECHANIC", "ADMIN"] as const : [role];
+  const available = allowedRoles.flatMap(source => {
+    const transition = transitions[source]?.[entry.stage];
+    return transition ? [transition] : [];
+  });
+  if (role === "ADMIN" && entry.stage === "APPROVAL") {
+    available.push({ action: "decision", stage: "IN_WORK", otherStages: ["WAITING_PARTS", "ESTIMATE_REJECTED"], label: "Записать решение клиента" });
+  }
+  if ((role === "ADMIN" || role === "RECEPTIONIST") && entry.cancellable !== false &&
       !["IN_WORK", "READY", "PAID", "CLOSED"].includes(entry.stage)) {
     available.push({ action: "cancel", stage: "CANCELLED", label: "Отменить запись" });
   }
   return available;
+}
+
+function findTransition(entry: JournalRow, role: Role, stage: string | undefined) {
+  const transition = journalTransitions(entry, role).find(item => item.stage === stage || item.otherStages?.some(target => target === stage));
+  return transition ? { ...transition, stage: stage as JournalStage } : undefined;
 }
 
 type JournalBoardProps = {
@@ -119,7 +131,7 @@ export function JournalBoard({ entries, search, selectedId, role, filters, laneT
   const [dragged, setDragged] = useState<JournalRow>();
   const [hoverColumn, setHoverColumn] = useState<JournalStage>();
   const [expandedStage, setExpandedStage] = useState<JournalStage>();
-  const targets = new Set(dragged ? journalTransitions(dragged, role).map(item => item.stage) : []);
+  const targets = new Set(dragged ? journalTransitions(dragged, role).flatMap(item => [item.stage, ...(item.otherStages ?? [])]) : []);
 
   useEffect(() => () => cancelAnimationFrame(touchScrollFrame.current), []);
 
@@ -130,7 +142,10 @@ export function JournalBoard({ entries, search, selectedId, role, filters, laneT
     const lane = lanes.get(stage);
     if (lane) lane.push(entry);
     else lanes.set(stage, [entry]);
-    for (const item of journalTransitions(entry, role)) destinations.add(item.stage);
+    for (const item of journalTransitions(entry, role)) {
+      destinations.add(item.stage);
+      item.otherStages?.forEach(stage => destinations.add(stage));
+    }
   }
   const totalFor = (stage: JournalStage) => laneTotals?.[stage] ?? lanes.get(stage)?.length ?? 0;
   const visible = stageOrder.filter(stage => (stage !== "CANCELLED" || role !== "MECHANIC") &&
@@ -147,7 +162,7 @@ export function JournalBoard({ entries, search, selectedId, role, filters, laneT
 
   function drop(event: DragEvent<HTMLElement>, stage: JournalStage) {
     if (busy || !dragged || event.dataTransfer.getData(transferType) !== String(dragged.id)) return;
-    const transition = journalTransitions(dragged, role).find(item => item.stage === stage);
+    const transition = findTransition(dragged, role, stage);
     if (!transition) return;
     event.preventDefault();
     clearDrag();
@@ -168,7 +183,7 @@ export function JournalBoard({ entries, search, selectedId, role, filters, laneT
 
   function touchTransition(entry: JournalRow, x: number, y: number) {
     const lane = document.elementFromPoint(x, y)?.closest<HTMLElement>(".journal-lane");
-    if (lane && board.current?.contains(lane)) return journalTransitions(entry, role).find(item => item.stage === lane.dataset.stage);
+    if (lane && board.current?.contains(lane)) return findTransition(entry, role, lane.dataset.stage);
   }
 
   function scrollTouchDrag() {

@@ -447,9 +447,9 @@ function Journal({ viewer }: { viewer: Viewer | null }) {
   async function submitMove(fields: FormData) {
     if (!move || pending) return;
     const { entry, transition: { action, stage } } = move;
-    if (action === "estimate" || action === "parts") {
+    if (action === "estimate" || action === "parts" || action === "decision") {
       setMove(undefined);
-      navigate({ search, hash: `#${action === "estimate" ? "estimate" : "fulfillment"}-${entry.id}` });
+      navigate({ search, hash: `#${action === "parts" ? "fulfillment" : "estimate"}-${entry.id}` });
       return;
     }
     const path = `bookings/${entry.id}`;
@@ -531,8 +531,8 @@ function Journal({ viewer }: { viewer: Viewer | null }) {
   </section>;
 
   function renderDetails(entry: JournalEntry, viewer: Viewer) {
-    const transition = journalTransitions(entry, viewer.role)
-      .find(item => item.action === "confirm" || item.action === "diagnose" || item.action === "complete" || item.action === "close");
+    const transitions = journalTransitions(entry, viewer.role).filter(item => viewer.role === "ADMIN" ?
+      item.action !== "assign" : ["confirm", "diagnose", "complete", "close"].includes(item.action));
     return <>
       <BookingAnchor id={entry.id} />
       <dl className="journal-facts">
@@ -545,10 +545,13 @@ function Journal({ viewer }: { viewer: Viewer | null }) {
         {entry.comment && <><dt>Комментарий</dt><dd>{entry.comment}</dd></>}
       </dl>
       {entry.vehicleId && <Link className="journal-history" to={`/istoriya/${entry.vehicleId}/`}>История автомобиля</Link>}
-      {transition && <button className="btn btn-primary" disabled={pending} onClick={() => requestMove(entry, transition)}>{transition.label}</button>}
+      {transitions.length > 0 && <div className="card-actions">
+        {transitions.map(transition => <button key={transition.action} className={transition.action === "cancel" ? "btn btn-ghost" : "btn btn-primary"}
+          disabled={pending} onClick={() => requestMove(entry, transition)}>{transition.label}</button>)}
+      </div>}
       {canCancel(entry) && viewer.role === "RECEPTIONIST" && (!("cancellable" in entry) || entry.cancellable !== false) &&
         <CancelBooking pending={pending} onCancel={reason => void cancel(entry.id, reason)} />}
-      {viewer.role === "RECEPTIONIST" && <VisitChanges booking={entry} staff onChange={applyBookingChange} />}
+      {(viewer.role === "RECEPTIONIST" || viewer.role === "ADMIN") && <VisitChanges booking={entry} staff onChange={applyBookingChange} />}
       {!entry.cancelled && isAdmin && "mechanic" in entry && (entry.stage === "CONFIRMED" || entry.stage === "ASSIGNED") &&
         <form className="assignment-form" id={`assign-${entry.id}`} key={`${entry.postId}:${entry.mechanic?.id}:${servicePosts.map(post => post.id).join(",")}`} onSubmit={event => {
           event.preventDefault(); void updateAssignment(entry.id, new FormData(event.currentTarget));

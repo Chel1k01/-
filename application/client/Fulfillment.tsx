@@ -22,8 +22,7 @@ export function Fulfillment({ booking, viewer, onStage }: {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [revision, setRevision] = useState(0);
-  const reception = viewer?.role === "RECEPTIONIST";
-  const staff = reception || viewer?.role === "ADMIN";
+  const staff = viewer?.role === "RECEPTIONIST" || viewer?.role === "ADMIN";
   const waiting = booking.stage === "WAITING_PARTS";
   const visible = fulfillmentStages.includes(booking.stage);
   const panel = useJournalPanel("fulfillment", booking.id, visible);
@@ -35,12 +34,12 @@ export function Fulfillment({ booking, viewer, onStage }: {
     const options = { signal: controller.signal };
     api<FulfillmentDetails>(`${path}/fulfillment`, options).then(setDetails)
       .catch(error => { if (!controller.signal.aborted) setError(error.message); });
-    if (reception && waiting && active) {
-      api<Supplier[]>("suppliers", options).then(setSuppliers)
+    if (staff && waiting && active) {
+      api<Supplier[]>("suppliers", options).then(result => setSuppliers(result.filter(supplier => supplier.active)))
         .catch(error => { if (!controller.signal.aborted) setError(error.message); });
     }
     return () => controller.abort();
-  }, [active, booking.stage, open, path, reception, revision, visible, waiting]);
+  }, [active, booking.stage, open, path, staff, revision, visible, waiting]);
 
   async function update(endpoint: string, method: string, body: Record<string, unknown>) {
     setPending(true);
@@ -67,7 +66,7 @@ export function Fulfillment({ booking, viewer, onStage }: {
       {details.items.length > 0 && <p className="fulfillment-total">Согласовано на <strong>{rubles.format(details.total)}</strong>. <Link to={`/zakaz-naryad/${booking.id}/`} target="_blank" rel="noopener">Открыть заказ-наряд</Link></p>}
       {waiting && staff && details.outstanding.length > 0 && <div className="estimate-card">
         <h4>Запчасти к заказу</h4>
-        {reception && active ? <form key={details.outstanding.map(item => item.id).join("-")} className="estimate-editor" onSubmit={event => {
+        {active ? <form key={details.outstanding.map(item => item.id).join("-")} className="estimate-editor" onSubmit={event => {
           event.preventDefault();
           const form = new FormData(event.currentTarget);
           const itemIds = form.getAll("parts").map(Number);
@@ -86,11 +85,11 @@ export function Fulfillment({ booking, viewer, onStage }: {
         <h4>Заказ поставщику №{order.id} · {orderStages[order.stage]}</h4>
         <p>{order.supplier.name}{order.supplier.contact && ` · ${order.supplier.contact}`}</p>
         <ul className="fulfillment-list">{order.items.map(item => <li key={item.id}>{item.title} · {item.quantity} шт.</li>)}</ul>
-        {reception && waiting && active && order.stage !== "RECEIVED" && <button className="btn btn-ghost" disabled={pending} onClick={() => {
+        {staff && waiting && active && order.stage !== "RECEIVED" && <button className="btn btn-ghost" disabled={pending} onClick={() => {
           void update(`part-orders/${order.id}`, "PATCH", { action: order.stage === "CREATED" ? "send" : "receive" });
         }}>{order.stage === "CREATED" ? "Отметить отправку" : "Принять запчасти"}</button>}
       </div>)}
-      {reception && booking.stage === "READY" && <form className="assignment-form" onSubmit={event => {
+      {staff && active && booking.stage === "READY" && <form className="assignment-form" onSubmit={event => {
         event.preventDefault();
         void update("payment", "POST", { method: new FormData(event.currentTarget).get("method") });
       }}>

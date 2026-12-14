@@ -4,10 +4,11 @@ import {
 } from "@nestjs/common";
 import { Prisma, type PriceItem } from "@prisma/client";
 import type { Request, Response } from "express";
+import { customerDecisionReasonLimit, customerDecisionSources, type CustomerEstimateDecision } from "../shared/admin";
 import { currentAccount, db, guestCookie, readToken } from "./auth";
 import { checkCrmSection, requireCrmSection } from "./crm-access";
 import { readPrice } from "./catalog";
-import { recordAudit } from "./audit-log";
+import { recordAudit, type AuditActor } from "./audit-log";
 
 const allowedSubmitStages = ["DIAGNOSIS", "ESTIMATE_REJECTED", "IN_WORK"] as const;
 const maxPhotoBytes = 1_000_000;
@@ -124,7 +125,7 @@ export class EstimatesController {
   @Post("estimates")
   async submit(@Param("id", ParseIntPipe) id: number, @Body() body: Record<string, unknown>, @Req() request: Request) {
     const account = await requireCrmSection(request, "journal");
-    if (account?.role !== "RECEPTIONIST") throw new ForbiddenException();
+    if (account.role !== "ADMIN" && account.role !== "RECEPTIONIST") throw new ForbiddenException();
     const input = parseItems(body?.items);
     const photos = parsePhotos(body?.photos);
     const diagnosis = typeof body?.diagnosis === "string" ? body.diagnosis.trim() : "";
@@ -160,6 +161,27 @@ export class EstimatesController {
   async decide(@Param("id", ParseIntPipe) id: number, @Param("estimateId", ParseIntPipe) estimateId: number, @Body() body: Record<string, unknown>, @Req() request: Request) {
     const account = await currentAccount(request);
     if (account?.role !== "CLIENT") throw new ForbiddenException("Для согласования войдите как клиент.");
+    return this.resolveEstimate(id, estimateId, body, account);
+  }
+
+  @Post("estimates/:estimateId/record-customer-decision")
+  async recordCustomerDecision(@Param("id", ParseIntPipe) id: number, @Param("estimateId", ParseIntPipe) estimateId: number,
+    @Body() body: Record<string, unknown>, @Req() request: Request) {
+    const account = await requireCrmSection(request, "journal");
+    if (account.role !== "ADMIN") throw new ForbiddenException("Полученное решение клиента может зафиксировать администратор.");
+    const source = body?.source;
+    const reason = typeof body?.reason === "string" ? body.reason.trim() : "";
+    if (body?.confirmed !== true || typeof source !== "string" || !Object.hasOwn(customerDecisionSources, source) ||
+        !reason || reason.includes("\0") || reason.length > customerDecisionReasonLimit) {
+      throw new BadRequestException("Укажите канал, пояснение и подтвердите получение решения клиента.");
+    }
+    return this.resolveEstimate(id, estimateId, body, account, {
+      kind: "CUSTOMER_ESTIMATE_DECISION", source: source as CustomerEstimateDecision["source"], reason
+    });
+  }
+
+  private async resolveEstimate(id: number, estimateId: number, body: Record<string, unknown>,
+    account: AuditActor, recordedDecision?: CustomerEstimateDecision) {
     const raw = body?.decisions;
     if (!Array.isArray(raw) || raw.length < 1 || raw.length > 20) throw new BadRequestException("Укажите решение по каждой позиции.");
     const decisions = new Map<number, boolean>();
@@ -171,7 +193,7 @@ export class EstimatesController {
     }
     return db.$transaction(async tx => {
       const booking = await lockBooking(tx, id);
-      if (!booking || booking.accountId !== account.id) throw new NotFoundException("Заявка не найдена.");
+      if (!booking || (!recordedDecision && booking.accountId !== account.id)) throw new NotFoundException("Заявка не найдена.");
       const estimate = await tx.estimate.findFirst({ where: { id: estimateId, bookingId: id }, include: { items: true } });
       if (!estimate) throw new NotFoundException("Смета не найдена.");
       if (estimate.resolvedAt || booking.cancelledAt || booking.stage !== "APPROVAL") {
@@ -191,7 +213,9 @@ export class EstimatesController {
         : approved.length || estimate.additional ? "IN_WORK" : "ESTIMATE_REJECTED";
       await tx.estimate.update({ where: { id: estimateId }, data: { resolvedAt: now } });
       await tx.booking.update({ where: { id }, data: { stage } });
-      await recordAudit(tx, account, "ESTIMATE_DECIDED", { bookingId: id, referenceId: estimateId });
+      await recordAudit(tx, account, "ESTIMATE_DECIDED", {
+        bookingId: id, referenceId: estimateId, details: recordedDecision
+      });
       if (approved.length) {
         await recordAudit(tx, account, estimate.additional ? "WORK_ORDER_UPDATED" : "WORK_ORDER_CREATED", { bookingId: id, referenceId: estimateId });
       }

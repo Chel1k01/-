@@ -49,8 +49,8 @@ export async function catalogPage(query: CatalogQuery, pageSize: number, publicO
       SELECT 1 FROM "ShopFit" AS fit
       JOIN jsonb_to_recordset(${JSON.stringify(cars)}::jsonb) AS car(make text, model text, year int, variant text)
         ON fit."make" = car.make AND ${folded(Prisma.sql`fit."model"`)} = car.model
-        AND (fit."variant" IS NULL OR fit."variant" = car.variant
-          ${query.fit === "vin" ? Prisma.empty : Prisma.sql`OR car.variant IS NULL`})
+        AND ${query.fit === "vin" ? Prisma.sql`fit."variant" IS NOT DISTINCT FROM car.variant`
+          : Prisma.sql`(fit."variant" IS NULL OR fit."variant" = car.variant OR car.variant IS NULL)`}
         AND (car.year IS NULL OR ((fit."fromYear" IS NULL OR fit."fromYear" <= car.year)
           AND (fit."toYear" IS NULL OR fit."toYear" >= car.year)))
       WHERE fit."partId" = part."id"

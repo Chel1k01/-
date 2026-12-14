@@ -23,7 +23,7 @@ export function JournalMoveDialog({ entry, transition, mechanics, posts, busy, e
   const action = transition.action;
   const assigning = action === "assign";
   const scheduling = assigning || action === "confirm";
-  const shortcut = action === "estimate" || action === "parts";
+  const shortcut = action === "estimate" || action === "parts" || action === "decision";
   const today = dayInMoscow.format(new Date());
   const picker = useAppointmentSlots(entry.day, scheduling);
   const [time, setTime] = useState(entry.time);
@@ -166,7 +166,8 @@ export function JournalMoveDialog({ entry, transition, mechanics, posts, busy, e
       </fieldset>
       {shortcut && <p className="journal-secondary">{action === "estimate"
         ? "Добавьте результаты диагностики и отправьте смету из карточки заявки."
-        : "Создайте или примите заказ запчастей в карточке заявки."}</p>}
+        : action === "decision" ? "Запишите полученное решение клиента в смете. Следующий статус определяется согласованными позициями."
+          : "Примите запчасти в карточке заявки. Статус изменится после получения всех согласованных позиций."}</p>}
       {assignmentIssue && <p className="journal-secondary" role="status">{assignmentIssue}</p>}
       {error && <div className="journal-error" role="alert">{error}
         {scheduling && <button className="crm-button crm-button--plain" type="button" onClick={() => {

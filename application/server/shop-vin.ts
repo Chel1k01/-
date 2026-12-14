@@ -1,15 +1,12 @@
 import { BadRequestException, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
-import { shopMakes, type ShopMake, type ShopVinLookup } from "../shared/parts-shop";
+import { shopMakes, type ShopMake, type ShopVehicleVariant, type ShopVinLookup } from "../shared/parts-shop";
 
 const yearCodes = "ABCDEFGHJKLMNPRSTVWXY";
 const approvedTypes: readonly { make: ShopMake; model: string; mask: RegExp; from: number; to: number }[] = [
-  // Solaris RB and Rio QB share the WMI and the fourth character. The class and engine distinguish them.
+  // Solaris RB and Rio QB share the WMI and the fourth character. Their descriptors distinguish them.
   { make: "Hyundai", model: "Solaris", mask: /^Z94C[TU][45]1[CD][AB].R\d{6}$/, from: 2011, to: 2017 },
-  { make: "Kia", model: "Rio", mask: /^Z94CB[45]1[AB][AB].R\d{6}$/, from: 2011, to: 2017 },
   // ТС RU E-RU.МТ02.00590.Р6 and ЕАЭС N RU Д-RU.МТ02.В.00005/24, Solaris HCR.
   { make: "Hyundai", model: "Solaris", mask: /^Z94K[1-5]41[BC][AB].R\d{6}$/, from: 2017, to: 2023 },
-  // ТС RU E-RU.МТ02.00651.Р6, Rio FB.
-  { make: "Kia", model: "Rio", mask: /^Z94C[1-5][45]1[AB][AB].R\d{6}$/, from: 2017, to: 2023 },
   // ТС RU E-RU.МТ02.00524 (GSR) and ТС RU E-RU.МТ02.01013.Р1 (SU2r).
   { make: "Hyundai", model: "Creta", mask: /^Z94G.81...R\d{6}$/, from: 2016, to: 2021 },
   { make: "Hyundai", model: "Creta", mask: /^Z94P[A-F]81[45][ABCD].R\d{6}$/, from: 2021, to: 2023 },
@@ -20,6 +17,13 @@ const approvedTypes: readonly { make: ShopMake; model: string; mask: RegExp; fro
   { make: "Kia", model: "Seltos", mask: /^XWEE.81[A12][ABCDEHK]/, from: 2020, to: 2023 }, // ТС RU E-RU.АЯ04.00381.Р1
   // The Optima and K5 used XWEG in the 2020 model year. Leave that overlap for manual selection.
   { make: "Kia", model: "K5", mask: /^XWEG.41/, from: 2021, to: 2023 } // ЕАЭС N RU Д-RU.МТ02.В.01221/21
+];
+
+const rioTypes: readonly { mask: RegExp; from: number; to: number; engines: Record<"A" | "B", ShopVehicleVariant> }[] = [
+  // ТС RU E-RU.МТ02.00345 and 00067: Russian Rio QB/QBR. The eighth character identifies the engine.
+  { mask: /^Z94C[BC][45]1[AB][AB].R\d{6}$/, from: 2011, to: 2017, engines: { A: "rio-qb-g4fa", B: "rio-qb-g4fc" } },
+  // ТС RU E-RU.МТ02.00651.Р6 and Р7: Russian Rio FB sedan and hatchback (Rio X / X-Line).
+  { mask: /^Z94C[1-5][45]1[AB][AB].R\d{6}$/, from: 2017, to: 2023, engines: { A: "rio-fb-g4lc", B: "rio-fb-g4fg" } }
 ];
 
 export function normalizeShopVin(raw: unknown) {
@@ -39,6 +43,10 @@ export function lookupApprovedType(vin: string): ShopVinLookup["vehicle"] | unde
       : /[DS]/.test(transmission) ? "sportage-sl-d4ha-4wd-at" : "sportage-sl-d4ha-2wd";
     return { make: "Kia", model: "Sportage", year, variant };
   }
+  const rio = rioTypes.find(({ mask, from, to }) => year >= from && year <= to && mask.test(vin));
+  if (rio) return { make: "Kia", model: "Rio", year, variant: rio.engines[vin[7] === "A" ? "A" : "B"] };
+  // Kia bulletin SA548 and NHTSA vPIC: 2023 Rio SC sedan/hatchback with the 1.6 MPI Gamma II.
+  if (/^3KPA2[45]AD[\dX]PE\d{6}$/.test(vin)) return { make: "Kia", model: "Rio", year, variant: "rio-sc-gamma-ii" };
   const type = approvedTypes.find(({ mask, from, to }) => year >= from && year <= to && mask.test(vin));
   return type && { make: type.make, model: type.model, year };
 }

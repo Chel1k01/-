@@ -1,6 +1,10 @@
 .journal-move-dialog {
   box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  margin: auto;
   width: min(35rem, calc(100% - 2rem));
+  max-height: calc(100vh - 2rem);
   max-height: calc(100dvh - 2rem);
   padding: clamp(1rem, 4vw, 1.5rem);
   border: 1px solid #b8c8d8;
@@ -9,6 +13,7 @@
   color: #1b3550;
   box-shadow: 0 16px 60px #15263d45;
   overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .journal-move-dialog::backdrop {

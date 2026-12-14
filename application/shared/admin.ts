@@ -45,7 +45,16 @@ export interface PaymentMethodChange {
   reason: string;
 }
 
-export type AuditDetails = ImportSummary | PaymentMethodChange;
+export const customerDecisionSources = { PHONE: "По телефону", MESSENGER: "В мессенджере", IN_PERSON: "Лично" } as const;
+export const customerDecisionReasonLimit = 500;
+
+export interface CustomerEstimateDecision {
+  kind: "CUSTOMER_ESTIMATE_DECISION";
+  source: keyof typeof customerDecisionSources;
+  reason: string;
+}
+
+export type AuditDetails = ImportSummary | PaymentMethodChange | CustomerEstimateDecision;
 
 export interface AuditEntry {
   id: number;

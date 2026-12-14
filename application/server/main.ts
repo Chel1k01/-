@@ -329,7 +329,7 @@ function vehicleName(vehicle: { make: string; model: string; plate: string | nul
 async function bookingScope(request: Request) {
   const account = await currentAccount(request);
   const guest = readToken(request, guestCookie);
-  const staff = account?.role === "RECEPTIONIST";
+  const staff = account?.role === "RECEPTIONIST" || account?.role === "ADMIN";
   if (staff) await checkCrmSection(account, "journal");
   const where = staff ? {} : account?.role === "CLIENT" ? { accountId: account.id }
     : !account && guest ? { owner: guest, accountId: null } : null;
@@ -462,7 +462,7 @@ class BookingsController {
     let action: AuditAction;
     switch (body?.action) {
       case "confirm": {
-        if (account.role !== "RECEPTIONIST") throw new ForbiddenException();
+        if (account.role !== "RECEPTIONIST" && account.role !== "ADMIN") throw new ForbiddenException();
         const edit = requestedVisitEdit(body);
         if (edit) return stageTransaction(edit, async tx => {
           await lockSchedule(tx);
@@ -512,15 +512,15 @@ class BookingsController {
         });
       }
       case "diagnose":
-        if (account.role !== "MECHANIC") throw new ForbiddenException();
-        where.mechanicId = account.id;
+        if (account.role !== "MECHANIC" && account.role !== "ADMIN") throw new ForbiddenException();
+        where.mechanicId = account.role === "MECHANIC" ? account.id : { not: null };
         where.stage = "ASSIGNED";
         data = { stage: "DIAGNOSIS" };
         action = "DIAGNOSIS_STARTED";
         break;
       case "complete":
-        if (account.role !== "MECHANIC") throw new ForbiddenException();
-        where.mechanicId = account.id;
+        if (account.role !== "MECHANIC" && account.role !== "ADMIN") throw new ForbiddenException();
+        if (account.role === "MECHANIC") where.mechanicId = account.id;
         where.stage = "IN_WORK";
         data = { stage: "READY" };
         action = "WORK_FINISHED";

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { auditLabels, importMaxBytes, importMaxRows, importMime, type AuditPage, type ImportReport } from "../shared/admin";
+import { auditLabels, customerDecisionSources, importMaxBytes, importMaxRows, importMime, type AuditPage, type ImportReport } from "../shared/admin";
 import { hasCrmSection } from "../shared/crm-access";
 import { paymentMethodLabels, roleLabels, type Viewer } from "../shared/services";
 import { AdminPage } from "./Admin";
@@ -78,7 +78,9 @@ export function AuditLog({ viewer }: { viewer: Viewer | null }) {
               : <span>Заявка №{event.bookingId}</span>)}
             {event.referenceId && <div>{event.action.startsWith("PART_ORDER_") ? "Заказ запчастей" : "Смета"} №{event.referenceId}</div>}
             {event.details && ("kind" in event.details
-              ? <p>Способ оплаты: {paymentMethodLabels[event.details.previous]} → {paymentMethodLabels[event.details.current]}. Причина: {event.details.reason}</p>
+              ? event.details.kind === "PAYMENT_METHOD"
+                ? <p>Способ оплаты: {paymentMethodLabels[event.details.previous]} → {paymentMethodLabels[event.details.current]}. Причина: {event.details.reason}</p>
+                : <p>Решение клиента зафиксировано администратором · {customerDecisionSources[event.details.source]}. {event.details.reason}</p>
               : <span>Добавлено строк {event.details.imported}, пропущено {event.details.skipped}, ошибок {event.details.errors}</span>)}
             {!event.bookingId && !event.referenceId && !event.details && "—"}
           </td>

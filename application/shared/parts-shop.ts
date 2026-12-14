@@ -36,7 +36,12 @@ export type ShopPickup = ShopReference & { address: string };
 export const shopVehicleVariants = {
   "sportage-sl-d4ha-4wd-mt": "III SL · 2.0 CRDi (D4HA) · 4WD · МКПП",
   "sportage-sl-d4ha-4wd-at": "III SL · 2.0 CRDi (D4HA) · 4WD · АКПП",
-  "sportage-sl-d4ha-2wd": "III SL · 2.0 CRDi (D4HA) · 2WD"
+  "sportage-sl-d4ha-2wd": "III SL · 2.0 CRDi (D4HA) · 2WD",
+  "rio-qb-g4fa": "III QB · 1.4 MPI (G4FA)",
+  "rio-qb-g4fc": "III QB · 1.6 MPI (G4FC)",
+  "rio-fb-g4lc": "IV FB · 1.4 MPI (G4LC)",
+  "rio-fb-g4fg": "IV FB · 1.6 MPI (G4FG)",
+  "rio-sc-gamma-ii": "IV SC · 1.6 MPI (Gamma II)"
 } as const;
 export type ShopVehicleVariant = keyof typeof shopVehicleVariants;
 export function isShopVehicleVariant(value: unknown): value is ShopVehicleVariant {

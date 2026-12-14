@@ -54,7 +54,7 @@ export class CatalogController {
   @Header("Cache-Control", "no-store")
   async quotePrices(@Req() request: Request) {
     const { role } = await requireCrmSection(request, "journal");
-    if (role !== "RECEPTIONIST") throw new ForbiddenException();
+    if (role !== "RECEPTIONIST" && role !== "ADMIN") throw new ForbiddenException();
     return (await db.priceItem.findMany({ where: { active: true }, orderBy: { position: "asc" } })).map(view);
   }
 

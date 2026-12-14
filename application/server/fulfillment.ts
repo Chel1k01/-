@@ -67,9 +67,9 @@ function outstanding(id: number): Prisma.EstimateItemWhereInput {
   return { ...agreed(id), kind: "PART", partOrderId: null };
 }
 
-async function requireRole(request: Request, role: "ADMIN" | "RECEPTIONIST" | "MECHANIC") {
+async function requireFulfillmentStaff(request: Request, adminOnly = false) {
   const account = await requireCrmSection(request, "journal");
-  if (account.role !== role) throw new ForbiddenException();
+  if (account.role !== "ADMIN" && (adminOnly || account.role !== "RECEPTIONIST")) throw new ForbiddenException();
   return account;
 }
 
@@ -172,7 +172,7 @@ export class FulfillmentController {
 
   @Post("bookings/:id/part-orders")
   async order(@Param("id", ParseIntPipe) id: number, @Body() body: Record<string, unknown>, @Req() request: Request) {
-    const account = await requireRole(request, "RECEPTIONIST");
+    const account = await requireFulfillmentStaff(request);
     const supplierId = body?.supplierId;
     const itemIds = body?.itemIds;
     if (typeof supplierId !== "number" || !Number.isInteger(supplierId) || supplierId < 1 || supplierId > 2_147_483_647 ||
@@ -198,7 +198,7 @@ export class FulfillmentController {
   @Patch("bookings/:id/part-orders/:orderId")
   async progressOrder(@Param("id", ParseIntPipe) id: number, @Param("orderId", ParseIntPipe) orderId: number,
     @Body() body: Record<string, unknown>, @Req() request: Request) {
-    const account = await requireRole(request, "RECEPTIONIST");
+    const account = await requireFulfillmentStaff(request);
     const action = body?.action;
     if (action !== "send" && action !== "receive") throw new BadRequestException("Неизвестное действие.");
     return db.$transaction(async tx => {
@@ -226,7 +226,7 @@ export class FulfillmentController {
 
   @Post("bookings/:id/payment")
   async pay(@Param("id", ParseIntPipe) id: number, @Body() body: Record<string, unknown>, @Req() request: Request) {
-    const account = await requireRole(request, "RECEPTIONIST");
+    const account = await requireFulfillmentStaff(request);
     const method = paymentMethod(body?.method);
     return db.$transaction(async tx => {
       const booking = await lockBooking(tx, id);
@@ -244,7 +244,7 @@ export class FulfillmentController {
 
   @Patch("bookings/:id/payment")
   async correctPayment(@Param("id", ParseIntPipe) id: number, @Body() body: Record<string, unknown>, @Req() request: Request) {
-    const account = await requireRole(request, "ADMIN");
+    const account = await requireFulfillmentStaff(request, true);
     if (id < 1 || id > 2_147_483_647) throw new NotFoundException("Заказ-наряд не найден.");
     const method = paymentMethod(body?.method);
     const previous = paymentMethod(body?.previousMethod);

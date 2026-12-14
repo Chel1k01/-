@@ -36,3 +36,27 @@
 | `49500-3W000`, `49500-3W100` | Левый передний привод для 6-ступенчатых АКПП и МКПП соответственно | [Вариант АКПП](https://partsouq.com/en/search/all?q=495003W000) · [Вариант МКПП](https://partsouq.com/en/search/all?q=495003W100) |
 
 Дату производства, рынок и артикул установленной детали сверяют до подтверждения заказа.
+
+## Kia Rio III QB и Rio IV FB для российского рынка
+
+Миграция `20261214130000_rio_catalog_numbers` добавляет 20 номеров оригинальных деталей Kia и два кросс-номера MANN-FILTER. Для Rio III проверены российские варианты 1,4 MPI G4FA и 1,6 MPI G4FC начиная с 2013 года, для Rio IV — 1,4 MPI G4LC и 1,6 MPI G4FG с 2017 по 2022 год. Для Rio SC 2023 модельного года проверены несколько деталей для североамериканского 1,6 MPI Gamma II. Новые карточки содержат артикул и предварительную применимость. Цены, наличие и сроки появятся после загрузки предложения поставщика.
+
+| Артикул | Деталь и ограничения | Источник |
+| --- | --- | --- |
+| `26300-35503`, `28113-1R100`, `97133-4L000`, `18855-10060` | Фильтры и свеча Rio III QB для G4FA и G4FC | [Таблица ТО по обоим двигателям](https://avtozap.spb.ru/to/kia/rio), [сервисный каталог Rio III](https://kia.union-motors.ru/rio/rio-3/parts) |
+| `31112-1R000`, `31112-F9000` | Топливные фильтры для отдельных исполнений Rio III и Rio IV соответственно | [Сервисный каталог Rio III](https://kia.union-motors.ru/rio/rio-3/parts), [карточка Rio IV](https://kia.union-motors.ru/rio/rio4/parts/31112f9000), [сверка артикулов по поколениям](https://dovlauto.ru/modeli/kia-rio/zamena-toplivnogo-filtra/) |
+| `51712-0U000`, `58101-4LA00`, `58411-0U300`, `58302-1RA30` | Передний диск и колодки, задний диск и колодки для отдельных исполнений Rio III. Проверяют размер и тип тормозов | [Каталог оригинальных тормозных компонентов](https://www.gm-city-k.ru/catalog/kia_rio/3_ub/braking_system/?archive=name&brand=original&c=number&o=d), [размер переднего диска в каталоге MEYLE](https://www.meyle.com/fileadmin/user_upload/service/downloads/kataloge/092016/Kat_Linie-Kia_en.pdf#page=28) |
+| `25281-2B030`, `54626-4L000`, `39180-2B100` | Натяжитель приводного ремня, передний отбойник и датчик коленвала Rio III QB | [Сервисный каталог Rio III](https://kia.union-motors.ru/rio/rio-3/parts) |
+| `26300-02503`, `58302-H5A00` | Масляный фильтр 1,4 G4LC и комплект задних колодок Rio IV для дисковых тормозов | [Масляный фильтр по двигателям](https://avtozap.spb.ru/to/kia/rio), [тормозные позиции по модификациям](https://xn--76-6kcaj2c1aa8ab0d.xn--p1ai/katalog/kia/rio-2017-2022) |
+| `C 25 016`, `W 7023`, `W 811/80` | Кроссы к `28113-1R100`, `26300-02503` и `26300-35503` | [C 25 016](https://www.mann-filter.com/en/catalog/search-results/product.html/c25016_mann-filter.html), [W 7023](https://www.mann-filter.com/en/catalog/search-results/product.html/w7023_mann-filter.html), [W 811/80](https://www.mann-filter.com/mea-en/catalogue/search-results/product.html/w811/80_mann-filter.html) |
+| `28113-H9100` | Воздушный фильтр Rio SC MY2023, EVAP LEV-3. Каталожная замена `28113-H8100` | [Воздушный фильтр Rio SC 2023](https://www.kiapartsnow.com/parts-list/2023-kia-rio/engine/air_cleaner.html) |
+| `26300-2M000`, `26350-2M000` | Масляный фильтр в сборе и сменный комплект Rio SC MY2023, 1,6 MPI Gamma II | [Масляный фильтр Rio SC 2023](https://www.kiapartsnow.com/parts-list/2023-kia-rio/engine/front_case_oil_filter.html) |
+| `18871-11070`, `27301-2M360` | Свеча и катушка Rio SC MY2023, 1,6 MPI Gamma II | [Система зажигания Rio SC 2023](https://www.kiapartsnow.com/parts-list/2023-kia-rio/engine/spark_plug_cable.html) |
+
+## Загрузка каталога поставщика
+
+Для массового пополнения используйте выгрузку Hyundai или Kia, для которой поставщик разрешил публикацию. Проверенные открытые источники подходят для ручной сверки отдельных номеров. Выгрузка FAPI предназначена для оценки, а Auto Sota и SoloCatalog ограничивают автоматизированное извлечение данных. [Лицензия FAPI](https://github.com/fapi-dev/auto-part-numbers/blob/main/DATA-LICENSE.md) · [Условия Auto Sota](https://autosota.com/terms) · [Условия SoloCatalog](https://solocatalog.com/terms)
+
+Скрипт `application/scripts/import-oem-catalog.mjs` принимает JSON-объект с полями `sourceName`, `permission` и массивом `parts`. Первые два поля содержат название источника и основание публикации. Для каждой позиции укажите `brand` (`Kia` или `Hyundai`), `article`, `name`, `category` (`filters`, `ignition`, `brakes`, `suspension`, `electrical`, `other`) и публичный HTTPS-адрес источника `sourceUrl`. В необязательном массиве `fits` можно указать `make`, `model`, `fromYear`, `toYear`, `variant` и `note`.
+
+После сборки приложения команда `node scripts/import-oem-catalog.mjs каталог.json` проверяет файл без открытия базы. Для записи выберите нужную PostgreSQL в переменной `OEM_CATALOG_DATABASE_URL` и запустите ту же команду с флагом `--apply`. Импорт сохраняет источник в карточке, пропускает уже существующие артикулы того же бренда и помечает применимость к проверке. Предложения и остатки добавляют после получения данных поставщика.
