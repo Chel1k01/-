@@ -86,9 +86,10 @@
 .workplace-nav-group + .workplace-nav-group { padding-top: 8px; border-top: 1px solid var(--crm-line); }
 .workplace-nav-group h2 { color: var(--crm-muted); font-weight: 700; font-size: .875rem; padding: 8px 12px; overflow-wrap: anywhere; }
 .workplace-nav-group ul { display: grid; gap: 2px; list-style: none; }
-.workplace-side a { display: block; padding: 9px 12px; text-decoration: none; font-size: .9375rem; border-radius: 4px; }
+.workplace-side a { display: block; padding: 9px 12px; text-decoration: none; font-size: .9375rem; border-radius: 6px; }
 .workplace-side a:hover { background: #e1e8f0; }
 .workplace-side a[aria-current="page"] { background: #dce7f3; box-shadow: inset 3px 0 var(--crm-navy); color: #173c66; font-weight: 700; }
+.workplace-side a[aria-current="page"]:focus-visible { outline-offset: 2px; }
 .workplace-content { min-width: 0; }
 .workplace-content > .page { margin-inline: clamp(16px, 3vw, 40px); }
 .workplace-content > .booking-page { margin-inline: auto; width: min(94%, 610px); }
@@ -138,6 +139,7 @@
 .journal-panel-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border-bottom: 1px solid var(--crm-line); }
 .journal-views { display: inline-flex; gap: 2px; background: var(--crm-shell); border: 1px solid var(--crm-line); padding: 3px; border-radius: 5px; }
 .journal-views a { padding: 5px 12px; border: 1px solid transparent; border-radius: 3px; font-size: .875rem; text-decoration: none; font-weight: 650; }
+.journal-views a:hover { color: var(--crm-navy); }
 .journal-views a[aria-current] { background: #fff; border-color: var(--crm-line); color: var(--crm-navy); }
 .journal-count { margin-left: auto; color: var(--crm-muted); font-size: .875rem; }
 .journal-scroll { overflow-x: auto; }

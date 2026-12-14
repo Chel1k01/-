@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import type { DaySlots, VisitSlot } from "../shared/services";
 import { db } from "./auth";
-import { dateKeys, hoursForDay, schedulesThrough, todayInMoscow } from "./operating";
+import { dateKeys, hoursForDay, postHoursForDay, postScheduleAt, schedulesThrough, todayInMoscow } from "./operating";
 
 export function validDay(day: unknown): day is string {
   if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
@@ -20,21 +20,23 @@ export function validTime(time: unknown): time is string {
 
 export async function availableTimes(day: unknown): Promise<DaySlots> {
   if (!validDay(day)) throw new BadRequestException("Укажите корректную дату.");
-  const [schedule, taken, post] = await Promise.all([
+  const [schedule, booked, posts] = await Promise.all([
     schedulesThrough(day),
     db.booking.findMany({ where: { day, reserved: { not: null } }, select: { time: true } }),
-    db.servicePost.findFirst({ where: { active: true }, select: { id: true } })
+    db.servicePost.findMany({ include: postScheduleAt(day) })
   ]);
   const hours = hoursForDay(day, schedule);
-  return { hours, times: post ? hours.filter(time => future(day, time) && !taken.some(slot => slot.time === time)) : [] };
+  const open = new Set(posts.flatMap(post => postHoursForDay(post, day, hours)));
+  const taken = new Set(booked.map(booking => booking.time));
+  return { hours, times: hours.filter(time => open.has(time) && future(day, time) && !taken.has(time)) };
 }
 
 export async function canReserveTime(tx: Prisma.TransactionClient, day: string, time: string) {
-  if (!future(day, time) || !hoursForDay(day, await schedulesThrough(day, tx)).includes(time)) return false;
-  const posts = await tx.$queryRaw<{ id: string }[]>`
-    SELECT "id" FROM "ServicePost" WHERE "active" ORDER BY "id" LIMIT 1 FOR SHARE
-  `;
-  return posts.length > 0;
+  if (!future(day, time)) return false;
+  const hours = hoursForDay(day, await schedulesThrough(day, tx));
+  if (!hours.includes(time)) return false;
+  const posts = await tx.servicePost.findMany({ include: postScheduleAt(day) });
+  return posts.some(post => postHoursForDay(post, day, hours).includes(time));
 }
 
 export async function nearestTime(day: unknown, time: unknown): Promise<VisitSlot | null> {
@@ -45,16 +47,19 @@ export async function nearestTime(day: unknown, time: unknown): Promise<VisitSlo
   const today = todayInMoscow(now);
   const start = day < today ? today : day;
   const days = dateKeys(start, 30);
-  const [schedule, booked, post] = await Promise.all([
-    schedulesThrough(days.at(-1) ?? start),
+  const lastDay = days.at(-1) ?? start;
+  const [schedule, booked, posts] = await Promise.all([
+    schedulesThrough(lastDay),
     db.booking.findMany({ where: { day: { in: days }, reserved: { not: null } }, select: { reserved: true } }),
-    db.servicePost.findFirst({ where: { active: true }, select: { id: true } })
+    db.servicePost.findMany({ include: postScheduleAt(lastDay) })
   ]);
-  if (!post) return null;
   const taken = new Set(booked.map(booking => booking.reserved));
   for (const date of days) {
-    const found = hoursForDay(date, schedule).find(slot =>
-      !(date === day && typeof time === "string" && slot < time) && future(date, slot, now) && !taken.has(`${date} ${slot}`)
+    const hours = hoursForDay(date, schedule);
+    const open = new Set(posts.flatMap(post => postHoursForDay(post, date, hours)));
+    const found = hours.find(slot =>
+      open.has(slot) && !(date === day && typeof time === "string" && slot < time) &&
+      future(date, slot, now) && !taken.has(`${date} ${slot}`)
     );
     if (found) return { day: date, time: found };
   }

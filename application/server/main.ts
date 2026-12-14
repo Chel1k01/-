@@ -691,7 +691,7 @@ class BookingsController {
     try {
       const result = await db.$transaction(async tx => {
         await lockSchedule(tx);
-        const available = await canReserveTime(tx, day, time);
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(90426, 2)`;
         const booking = await lockBooking(tx, id, where);
         if (!booking) throw new NotFoundException("Заявка не найдена.");
         if (booking.cancelledAt || !movableStages.includes(booking.stage) || (!staff && !future(booking.day, booking.time))) {
@@ -701,7 +701,10 @@ class BookingsController {
           throw new ConflictException("Время визита уже изменилось. Обновите заявку.");
         }
         if (day === booking.day && time === booking.time) throw new BadRequestException("Выберите другое время.");
-        if (!available) return null;
+        if (!await canReserveTime(tx, day, time)) return null;
+        if (booking.stage === "ASSIGNED" && booking.post !== null && booking.mechanicId !== null) {
+          await checkPostAssignment(tx, booking.post, booking.mechanicId, { id, day, time });
+        }
 
         const updated = await tx.booking.update({
           where: { id }, data: { day, time, reserved: `${day} ${time}`, scheduleVersion: { increment: 1 } },

@@ -84,5 +84,7 @@
   .workplace .journal-lane-dialog .journal-table th:last-child { width: 27%; }
   .workplace .journal-lane-dialog .journal-table { font-size: .865rem; }
   .workplace .journal-lane-dialog .journal-table :is(thead th, .journal-secondary) { font-size: .825rem; }
+  .workplace .journal-booking-detail .journal-facts { grid-template-columns: minmax(6rem, 30%) minmax(0, 1fr); }
+  .workplace .journal-booking-detail .assignment-form > * { flex: 1 1 100%; }
   .workplace .journal-booking-detail :is(.request-details, .estimate-editor, .estimate-card) { padding: 9px; }
 }

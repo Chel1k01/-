@@ -1,6 +1,5 @@
 import { BadGatewayException, Controller, ForbiddenException, Get, NotFoundException, Param, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
-import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream } from "node:stream/web";
 import { documentModels } from "../shared/vehicle-documents";
@@ -25,11 +24,16 @@ export class VehicleInstructionsController {
     try {
       const upstream = await fetch(source, {
         headers, redirect: "error", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25_000)])
-      }).catch(() => { throw unavailable(); });
-      const length = Number(upstream.headers.get("content-length"));
-      if (!upstream.ok || !upstream.body || !upstream.headers.get("content-type")?.startsWith("application/pdf") ||
-          !length || length > 40 * 1024 * 1024) {
-        await upstream.body?.cancel();
+      }).catch(() => undefined);
+      const body = upstream?.body as ReadableStream<Uint8Array> | null | undefined;
+      if (response.destroyed) {
+        await body?.cancel().catch(() => undefined);
+        return;
+      }
+      const length = Number(upstream?.headers.get("content-length"));
+      if (!upstream?.ok || !body || !upstream.headers.get("content-type")?.startsWith("application/pdf") ||
+          !Number.isSafeInteger(length) || length <= 0 || length > 40 * 1024 * 1024) {
+        await body?.cancel().catch(() => undefined);
         throw unavailable();
       }
       response.status(upstream.status);
@@ -42,8 +46,8 @@ export class VehicleInstructionsController {
         const value = upstream.headers.get(header);
         if (value) response.setHeader(header, value);
       }
-      await pipeline(Readable.fromWeb(upstream.body as ReadableStream<Uint8Array>), response).catch(error => {
-        if (!response.destroyed) throw error;
+      await pipeline(body, response).catch(() => {
+        if (!response.destroyed) response.destroy();
       });
     } finally {
       response.off("close", stop);

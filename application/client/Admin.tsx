@@ -27,6 +27,7 @@ export function Calendar({ viewer }: { viewer: Viewer | null }) {
   const [day, setDay] = useState(today);
   const [calendar, setCalendar] = useState<CalendarData>();
   const [mechanic, setMechanic] = useState("");
+  const [bookingId, setBookingId] = useState("");
   const [dragging, setDragging] = useState<number>();
   const [revision, setRevision] = useState(0);
   const [status, setStatus] = useState("");
@@ -45,7 +46,16 @@ export function Calendar({ viewer }: { viewer: Viewer | null }) {
   const activePosts = data?.posts.filter(post => post.active && post.hours.length > 0) ?? [];
   const dragged = candidates.find(entry => entry.id === dragging);
   const mechanicId = data?.mechanics.find(option => String(option.id) === mechanic)?.id ?? data?.mechanics[0]?.id ?? 0;
+  const selectedBooking = candidates.find(entry => String(entry.id) === bookingId);
   const assignablePosts = activePosts.filter(post => !post.mechanicIds.length || post.mechanicIds.includes(mechanicId));
+  const occupiedByMechanic = (entry: CalendarData["entries"][number]) =>
+    data?.entries.some(visit => visit.id !== entry.id && visit.time === entry.time &&
+      visit.stage !== "CLOSED" && visit.mechanic?.id === mechanicId);
+  const canAssignPost = (entry: CalendarData["entries"][number], post: CalendarData["posts"][number]) =>
+    Boolean(mechanicId && assignablePosts.includes(post) && post.hours.includes(entry.time) && !occupiedByMechanic(entry) &&
+      !data?.entries.some(visit => visit.id !== entry.id && visit.time === entry.time &&
+        visit.stage !== "CLOSED" && visit.postId === post.id));
+  const availablePosts = selectedBooking ? assignablePosts.filter(post => canAssignPost(selectedBooking, post)) : [];
   const cells = new Map<string, CalendarData["entries"]>();
   for (const entry of data?.entries ?? []) {
     const key = JSON.stringify([entry.postId, entry.time]);
@@ -59,6 +69,7 @@ export function Calendar({ viewer }: { viewer: Viewer | null }) {
 
   function selectDay(value: string) {
     setDay(value);
+    setBookingId("");
     setStatus("");
     setDragging(undefined);
   }
@@ -86,7 +97,8 @@ export function Calendar({ viewer }: { viewer: Viewer | null }) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    void assign(Number(form.get("booking")), String(form.get("postId")));
+    const post = availablePosts.find(item => item.id === form.get("postId"));
+    if (selectedBooking && post) void assign(selectedBooking.id, post.id);
   }
 
   return <AdminPage title="Календарь загрузки" viewer={viewer}>
@@ -117,13 +129,16 @@ export function Calendar({ viewer }: { viewer: Viewer | null }) {
       </dl>
       <p className="post-calendar-note">Время московское. Для назначения перетащите подтверждённую заявку на пост в её час визита или выберите заявку и пост в форме.</p>
       {candidates.length > 0 && <form className="assignment-form calendar-settings" onSubmit={submit} key={day}>
-        <label>Заявка<select name="booking" required defaultValue=""><option value="" disabled>Выберите заявку</option>
+        <label>Заявка<select name="booking" required value={selectedBooking ? bookingId : ""} onChange={event => setBookingId(event.target.value)}><option value="" disabled>Выберите заявку</option>
           {candidates.map(item => <option key={item.id} value={item.id}>№{item.id} · {item.time} · {item.car}</option>)}
         </select></label>
-        <label>Пост<select name="postId" required defaultValue="" key={mechanicId}><option value="" disabled>{assignablePosts.length ? "Выберите пост" : "Нет доступных постов"}</option>
-          {assignablePosts.map(post => <option key={post.id} value={post.id}>{post.name}</option>)}
+        <label>Пост<select name="postId" required defaultValue="" key={`${mechanicId}:${bookingId}`} disabled={!availablePosts.length}><option value="" disabled>
+          {!selectedBooking ? "Сначала выберите заявку" : availablePosts.length ? "Выберите пост" : "Нет доступных постов"}
+        </option>
+          {availablePosts.map(post => <option key={post.id} value={post.id}>{post.name}</option>)}
         </select></label>
-        <button className="btn btn-primary" disabled={!mechanicId || !assignablePosts.length || pending}>Сохранить назначение</button>
+        <button className="btn btn-primary" disabled={!availablePosts.length || pending}>Сохранить назначение</button>
+        {selectedBooking && occupiedByMechanic(selectedBooking) && <p className="post-calendar-note" role="status">Механик занят в это время. Выберите другого механика.</p>}
       </form>}
       {!data.hours.length && <p>В этот день сервис закрыт.</p>}
       {data.hours.length > 0 && <div className="post-calendar-grid" role="region" aria-label="Посты по часам" tabIndex={0}><table>
@@ -137,8 +152,7 @@ export function Calendar({ viewer }: { viewer: Viewer | null }) {
           {data.hours.map(hour => {
             const entries = cells.get(JSON.stringify([post?.id ?? null, hour])) ?? [];
             const outsideShift = Boolean(post && !post.hours.includes(hour));
-            const canDrop = !pending && !outsideShift && Boolean(mechanicId && post && assignablePosts.includes(post) && dragged?.time === hour &&
-              post.id !== dragged.postId && entries.length === 0);
+            const canDrop = !pending && Boolean(post && dragged?.time === hour && post.id !== dragged.postId && canAssignPost(dragged, post));
             return <td key={hour} data-drop={canDrop || undefined} data-off-shift={outsideShift || undefined} onDragOver={event => {
               if (canDrop) { event.preventDefault(); event.dataTransfer.dropEffect = "move"; }
             }} onDrop={event => {
