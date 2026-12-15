@@ -6,22 +6,38 @@ const originalSets: Record<string, string> = {
   "AC-1014": "oil-filter", "AC-1020": "air-filter", "AC-1025": "cabin-filter",
   "AC-2016": "spark-plug", "AC-3020": "brake-pads", "AC-3075": "brake-disc"
 };
+const photoCredits = {
+  "timing-chain": {
+    author: "Logansenf", example: "Toyota Camry",
+    source: "https://commons.wikimedia.org/wiki/File:Timing_Chain.jpg",
+    license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  "wheel-hub": {
+    author: "Cschirp", example: "Opel Vectra C",
+    source: "https://commons.wikimedia.org/wiki/File:Wheel_hub_assembly.jpg",
+    license: "CC BY 3.0", licenseUrl: "https://creativecommons.org/licenses/by/3.0/"
+  }
+} as const;
+type PhotoCredit = (typeof photoCredits)[keyof typeof photoCredits];
+
 function sources(part: ShopPart) {
-  if (part.photos?.length) return { urls: part.photos.map(photo => photo.url), illustration: false };
+  if (part.photos?.length) return { urls: part.photos.map(photo => photo.url), name: part.name };
   const choice = part.photoSet || originalSets[part.article];
-  const urls = choice && Object.hasOwn(shopPhotoSets, choice)
-    ? [1, 2, 3].map(position => publicAsset(`/images/shop/${choice}-${position}.webp`)) : [];
-  return { urls, illustration: true };
+  if (!choice || !Object.hasOwn(shopPhotoSets, choice)) return { urls: [], name: part.name };
+  const type = choice as keyof typeof shopPhotoSets;
+  const credit = Object.hasOwn(photoCredits, type) ? photoCredits[type as keyof typeof photoCredits] : undefined;
+  const urls = credit ? [publicAsset(`/images/shop/${type}.jpg`)]
+    : [1, 2, 3].map(position => publicAsset(`/images/shop/${type}-${position}.webp`));
+  return { urls, name: shopPhotoSets[type], illustration: true, credit };
 }
 
 export function ProductPhotos({ part, hovered, zones = false }: { part: ShopPart; hovered?: boolean; zones?: boolean }) {
-  const { urls, illustration } = sources(part);
-  return <PhotoGallery key={JSON.stringify([part.id, urls])} name={part.name} urls={urls} illustration={illustration}
-    hovered={hovered} zones={zones} />;
+  const photo = sources(part);
+  return <PhotoGallery key={JSON.stringify([part.id, photo.urls])} {...photo} hovered={hovered} zones={zones} />;
 }
 
-function PhotoGallery({ name, urls, illustration, hovered, zones }: {
-  name: string; urls: string[]; illustration: boolean; hovered?: boolean; zones: boolean;
+function PhotoGallery({ name, urls, illustration, credit, hovered, zones }: {
+  name: string; urls: string[]; illustration?: boolean; credit?: PhotoCredit; hovered?: boolean; zones: boolean;
 }) {
   const [position, setPosition] = useState(0);
   const [pointer, setPointer] = useState(false);
@@ -52,7 +68,8 @@ function PhotoGallery({ name, urls, illustration, hovered, zones }: {
   }, [urls, zones]);
 
   if (!currentSource) return <div className="shop-product-no-photo">Фото товара пока недоступно</div>;
-  return <figure className="shop-product-photos" data-frame={current + 1} data-zones={zones || undefined} aria-label={"Фото: " + name}
+  return <figure className="shop-product-photos" data-frame={current + 1} data-zones={zones || undefined}
+    aria-label={(illustration ? "Иллюстрация типа детали: " : "Фото: ") + name}
     onPointerEnter={event => { if (!zones && event.pointerType !== "touch") setPointer(true); }}
     onPointerMove={zones && frameCount > 1 ? event => {
       if (event.pointerType === "touch" || (event.target instanceof Element && event.target.closest(".shop-photo-steps"))) return;
@@ -64,7 +81,11 @@ function PhotoGallery({ name, urls, illustration, hovered, zones }: {
     <img key={currentSource} src={currentSource} referrerPolicy="no-referrer"
       width={640} height={426} loading={zones || playing || current > 0 ? "eager" : "lazy"} decoding="async"
       onError={() => setFailed(previous => [...previous, currentSource])} alt={frameCount > 1 ? name + ", ракурс " + (current + 1) : name} />
-    {illustration && <figcaption>Иллюстрации</figcaption>}
+    {illustration && <figcaption>
+      {credit ? <>Пример: {credit.example} · <a href={credit.source} target="_blank" rel="noreferrer">{credit.author}</a>
+        {" · "}<a href={credit.licenseUrl} target="_blank" rel="noreferrer">{credit.license}</a> · уменьшено</>
+        : "Иллюстрация типа детали"}
+    </figcaption>}
     {frameCount > 1 && <div className="shop-photo-steps" aria-label="Ракурс детали">
       {Array.from({ length: frameCount }, (_, index) => <button key={index} type="button"
         aria-label={"Ракурс " + (index + 1)} aria-pressed={index === current}

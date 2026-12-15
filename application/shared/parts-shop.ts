@@ -5,7 +5,8 @@ export const shopCategories = {
 export const shopPhotoSets = {
   "oil-filter": "Масляный фильтр", "air-filter": "Воздушный фильтр", "cabin-filter": "Фильтр салона",
   "spark-plug": "Свеча зажигания", "brake-pads": "Тормозные колодки", "brake-disc": "Тормозной диск",
-  suspension: "Стойка стабилизатора", sensor: "Датчик скорости колеса", wiper: "Щётка стеклоочистителя"
+  suspension: "Стойка стабилизатора", sensor: "Датчик скорости колеса", wiper: "Щётка стеклоочистителя",
+  "timing-chain": "Цепь ГРМ", "wheel-hub": "Ступица колеса"
 } as const;
 export const shopMakes = ["Hyundai", "Kia"] as const;
 export type ShopMake = typeof shopMakes[number];

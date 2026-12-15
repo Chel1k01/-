@@ -14,35 +14,43 @@ const importedArticles = ["54813-3X000", "58101-2YA50", "97133-F2100"];
 const fixtures = [
   {
     vin: "XWEPC813DD0999999", model: "Sportage", year: 2013, variant: "sportage-sl-d4ha-4wd-at",
-    matches: ["28113-2S000", "49500-3W000"], excludes: ["49500-3W100", "97133-F2100"]
+    matches: [
+      "28113-2S000", "49500-3W000", "21355-2F000", "24386-2F000", "46321-3B000",
+      "51715-3U000", "51716-3U000", "51718-26500", "51720-38110", "51750-3K000",
+      "51752-07000", "51720-2J001", "52710-2E500", "52720-3W100", "54530-3S000", "54551-2S000"
+    ],
+    excludes: ["49500-3W100", "97133-F2100", "97133-F2000"]
   },
   {
     vin: "U5YPC813CDL999999", model: "Sportage", year: 2013, variant: "sportage-sl-d4ha-4wd-mt",
-    matches: ["28113-2S000", "49500-3W100"], excludes: ["49500-3W000", "26320-2F100"]
+    matches: ["28113-2S000", "49500-3W100", "21355-2F000", "54551-2S000"],
+    excludes: ["49500-3W000", "26320-2F100", "46321-3B000"]
   },
   {
     vin: "U5YPC813BDL999999", model: "Sportage", year: 2013, variant: "sportage-sl-d4ha-2wd",
-    matches: [], excludes: ["28113-2S000", "49500-3W000", "49500-3W100"]
+    matches: [], excludes: ["28113-2S000", "49500-3W000", "49500-3W100", "46321-3B000", "52710-2E500"]
   },
   {
     vin: "Z94CB41AADR000001", model: "Rio", year: 2013, variant: "rio-qb-g4fa",
-    matches: ["28113-1R100"], excludes: ["26300-02503", "54813-3X000"]
+    matches: ["28113-1R100", "22441-2B002", "24321-2B000"],
+    excludes: ["26300-02503", "54813-3X000", "97133-D3000", "97133-F2000"]
   },
   {
     vin: "Z94CB51BBHR000001", model: "Rio", year: 2017, variant: "rio-qb-g4fc",
-    matches: ["28113-1R100"], excludes: ["26300-02503"]
+    matches: ["28113-1R100", "22441-2B002", "24321-2B000"], excludes: ["26300-02503"]
   },
   {
     vin: "Z94C241AAHR000001", model: "Rio", year: 2017, variant: "rio-fb-g4lc",
-    matches: ["26300-02503"], excludes: ["28113-1R100", "26300-35505"]
+    matches: ["26300-02503", "97133-D3000"], excludes: ["28113-1R100", "26300-35505", "24321-2B000"]
   },
   {
     vin: "Z94C251BBNR000001", model: "Rio", year: 2022, variant: "rio-fb-g4fg",
-    matches: ["26300-35505"], excludes: ["26300-02503"]
+    matches: ["26300-35505", "97133-D3000"], excludes: ["26300-02503", "22441-2B002"]
   },
   {
     vin: "3KPA24AD0PE000001", model: "Rio", year: 2023, variant: "rio-sc-gamma-ii",
-    matches: ["28113-H9100"], excludes: ["28113-1R100", "26300-02503"]
+    matches: ["28113-H9100", "25336-C8000", "51752-07000", "97133-F2000"],
+    excludes: ["28113-1R100", "26300-02503", "97133-D3000"]
   }
 ];
 
@@ -105,8 +113,28 @@ for (const article of importedArticles) {
   checkPlaceholder(detail.part, article);
 }
 
+const illustratedParts = [
+  { article: "24321-2B000", photoSet: "timing-chain", file: "timing-chain.jpg" },
+  { article: "52710-2E500", photoSet: "wheel-hub", file: "wheel-hub.jpg" },
+  { article: "97133-D3000", photoSet: "cabin-filter", file: "cabin-filter-1.webp" },
+  { article: "97133-F2000", photoSet: "cabin-filter", file: "cabin-filter-1.webp" },
+];
+for (const { article, photoSet, file } of illustratedParts) {
+  const [part] = exactParts(await catalog({ q: article }), article);
+  assert.equal(part.brand.name, "Hyundai / Kia Mobis", article);
+  assert.equal(part.photoSet, photoSet, article);
+  assert.deepEqual(part.photos ?? [], [], `Reference image is not a product photo: ${article}`);
+  const image = await fetch(new URL(`/images/shop/${file}`, base), {
+    redirect: "error", signal: AbortSignal.timeout(15_000),
+  });
+  assert.equal(image.status, 200, file);
+  assert.match(image.headers.get("content-type") ?? "", /^image\/(?:jpeg|webp)\b/, file);
+  assert.ok((await image.arrayBuffer()).byteLength > 0, file);
+}
+
 let exactFitMatches = 0;
 let exactFitExclusions = 0;
+const newVinArticles = new Set();
 for (const { vin, model, year, variant, matches, excludes } of fixtures) {
   const { vehicle, source } = await request("/api/shop/vehicles/vin", { vin });
   assert.equal(source, "type-approval", variant);
@@ -118,6 +146,7 @@ for (const { vin, model, year, variant, matches, excludes } of fixtures) {
       fit.make === "Kia" && fit.model === model && fit.variant === variant && fit.verificationRequired &&
       (fit.fromYear === null || fit.fromYear <= year) && (fit.toYear === null || fit.toYear >= year)
     )), `Missing ${article} for ${variant} (${year})`);
+    if (parts.some(part => part.brand.name === "Hyundai / Kia Mobis")) newVinArticles.add(article);
     exactFitMatches++;
   }
   for (const article of excludes) {
@@ -129,5 +158,6 @@ for (const { vin, model, year, variant, matches, excludes } of fixtures) {
 
 console.log(JSON.stringify({
   status: "passed", total: first.total, pageSize: first.parts.length, importedArticles,
-  vinVariants: fixtures.map(({ variant }) => variant), exactFitMatches, exactFitExclusions
+  vinVariants: fixtures.map(({ variant }) => variant), exactFitMatches, exactFitExclusions,
+  newVinArticles: [...newVinArticles], illustratedArticles: illustratedParts.map(({ article }) => article)
 }, null, 2));
