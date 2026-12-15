@@ -125,12 +125,15 @@
   object-fit: cover;
   animation: shop-photo-appear .22s ease-out both;
 }
+.shop-product-photos[data-reference] img { object-fit: contain; }
 .shop-product-photos[data-zones] img { animation: none; }
 @keyframes shop-photo-appear { from { opacity: .72; } to { opacity: 1; } }
 .shop-product-photos figcaption {
   position: absolute;
   right: 7px;
   bottom: 7px;
+  max-inline-size: calc(100% - 14px);
+  overflow-wrap: anywhere;
   padding: 2px 6px;
   border-radius: 3px;
   background: rgb(255 255 255 / 90%);
@@ -161,10 +164,16 @@
   display: grid;
   aspect-ratio: 1.54;
   place-items: center;
+  align-content: center;
+  gap: 7px;
   padding: 14px;
   background: var(--shop-bg);
   color: var(--shop-muted);
   text-align: center;
+}
+.shop-product-no-photo-gear {
+  font: 2rem/1 "Segoe UI Symbol", system-ui, sans-serif;
+  color: var(--shop-ink);
 }
 .shop-discount-mark {
   display: inline-block;

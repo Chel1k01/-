@@ -17,14 +17,15 @@ const fixtures = [
     matches: [
       "28113-2S000", "49500-3W000", "21355-2F000", "24386-2F000", "46321-3B000",
       "51715-3U000", "51716-3U000", "51718-26500", "51720-38110", "51750-3K000",
-      "51752-07000", "51720-2J001", "52710-2E500", "52720-3W100", "54530-3S000", "54551-2S000"
+      "51752-07000", "51720-2J001", "52710-2E500", "52720-3W100", "54530-3S000", "54551-2S000",
+      "58161-1H000", "55530-2S200", "35120-2A450", "36710-2F001", "22441-2F001"
     ],
     excludes: ["49500-3W100", "97133-F2100", "97133-F2000"]
   },
   {
     vin: "U5YPC813CDL999999", model: "Sportage", year: 2013, variant: "sportage-sl-d4ha-4wd-mt",
-    matches: ["28113-2S000", "49500-3W100", "21355-2F000", "54551-2S000"],
-    excludes: ["49500-3W000", "26320-2F100", "46321-3B000"]
+    matches: ["28113-2S000", "49500-3W100", "21355-2F000", "54551-2S000", "36710-2F001", "22441-2F001", "25287-2F000"],
+    excludes: ["49500-3W000", "26320-2F100", "46321-3B000", "58161-1H000"]
   },
   {
     vin: "U5YPC813BDL999999", model: "Sportage", year: 2013, variant: "sportage-sl-d4ha-2wd",
@@ -32,25 +33,31 @@ const fixtures = [
   },
   {
     vin: "Z94CB41AADR000001", model: "Rio", year: 2013, variant: "rio-qb-g4fa",
-    matches: ["28113-1R100", "22441-2B002", "24321-2B000"],
-    excludes: ["26300-02503", "54813-3X000", "97133-D3000", "97133-F2000"]
+    matches: ["28113-1R100", "22441-2B002", "24321-2B000", "54813-3X000", "49542-1R001", "24431-2B000"],
+    excludes: ["26300-02503", "25100-2B700", "97133-D3000", "97133-F2000"]
   },
   {
     vin: "Z94CB51BBHR000001", model: "Rio", year: 2017, variant: "rio-qb-g4fc",
-    matches: ["28113-1R100", "22441-2B002", "24321-2B000"], excludes: ["26300-02503"]
+    matches: ["28113-1R100", "22441-2B002", "24321-2B000", "25100-2B700", "98360-1R000"],
+    excludes: ["26300-02503", "49542-1R001"]
   },
   {
     vin: "Z94C241AAHR000001", model: "Rio", year: 2017, variant: "rio-fb-g4lc",
-    matches: ["26300-02503", "97133-D3000"], excludes: ["28113-1R100", "26300-35505", "24321-2B000"]
+    matches: ["26300-02503", "97133-D3000", "58732-H8000", "54530-0U000", "98350-H5000"],
+    excludes: ["28113-1R100", "26300-35505", "24321-2B000", "56820-4L000"]
   },
   {
     vin: "Z94C251BBNR000001", model: "Rio", year: 2022, variant: "rio-fb-g4fg",
-    matches: ["26300-35505", "97133-D3000"], excludes: ["26300-02503", "22441-2B002"]
+    matches: ["26300-35505", "97133-D3000", "58732-H8000", "98360-H5000", "58302-3QA10"],
+    excludes: ["26300-02503", "22441-2B002", "98360-1R000"]
   },
   {
     vin: "3KPA24AD0PE000001", model: "Rio", year: 2023, variant: "rio-sc-gamma-ii",
-    matches: ["28113-H9100", "25336-C8000", "51752-07000", "97133-F2000"],
-    excludes: ["28113-1R100", "26300-02503", "97133-D3000"]
+    matches: [
+      "28113-H9100", "25336-C8000", "51752-07000", "97133-F2000", "58738-H8000", "58738-H8300",
+      "56820-H8000", "18790-01110", "21443-2B020", "22224-2B001", "25330-B1000"
+    ],
+    excludes: ["28113-1R100", "26300-02503", "97133-D3000", "55117-1G100", "43870-26001"]
   }
 ];
 
@@ -80,10 +87,10 @@ function exactParts(page, article) {
   return page.parts.filter(part => articleKey(part.article) === articleKey(article));
 }
 
-function checkPlaceholder(part, article) {
+function checkImportedPart(part, article) {
   assert.equal(part.demo, false, article);
   assert.equal(part.origin, "ORIGINAL", article);
-  assert.equal(part.photoSet, null, `Unexpected stock photo set for ${article}`);
+  assert.equal(part.photoSet, article === "58101-2YA50" ? "ref-brake-pads-car" : null, article);
   assert.deepEqual(part.photos ?? [], [], `Unexpected product photo for ${article}`);
 }
 
@@ -106,11 +113,11 @@ for (const article of importedArticles) {
     `Exact search without hyphen for ${article}`);
   const [part] = withHyphen;
   assert.ok(Number.isInteger(part.id) && part.id > 0, article);
-  checkPlaceholder(part, article);
+  checkImportedPart(part, article);
   const detail = await request(`/api/shop/catalog/parts/${part.id}`);
   assert.equal(detail.part.id, part.id);
   assert.equal(articleKey(detail.part.article), articleKey(article));
-  checkPlaceholder(detail.part, article);
+  checkImportedPart(detail.part, article);
 }
 
 const illustratedParts = [
@@ -118,6 +125,9 @@ const illustratedParts = [
   { article: "52710-2E500", photoSet: "wheel-hub", file: "wheel-hub.jpg" },
   { article: "97133-D3000", photoSet: "cabin-filter", file: "cabin-filter-1.webp" },
   { article: "97133-F2000", photoSet: "cabin-filter", file: "cabin-filter-1.webp" },
+  { article: "58101-2YA50", photoSet: "ref-brake-pads-car", file: "reference/brake-pads-car.jpg" },
+  { article: "36710-2F001", photoSet: "ref-glow-plug", file: "reference/glow-plug.jpg" },
+  { article: "98360-1R000", photoSet: "ref-wiper-blade", file: "reference/wiper-blade.jpg" },
 ];
 for (const { article, photoSet, file } of illustratedParts) {
   const [part] = exactParts(await catalog({ q: article }), article);
@@ -134,12 +144,18 @@ for (const { article, photoSet, file } of illustratedParts) {
 
 let exactFitMatches = 0;
 let exactFitExclusions = 0;
+const fitResults = [];
 const newVinArticles = new Set();
 for (const { vin, model, year, variant, matches, excludes } of fixtures) {
   const { vehicle, source } = await request("/api/shop/vehicles/vin", { vin });
   assert.equal(source, "type-approval", variant);
   assert.deepEqual(vehicle, { make: "Kia", model, year, variant });
   const fitQuery = { fit: "vin", vehicles: JSON.stringify([vehicle]) };
+  const { parts: fullResults, total } = await catalog(fitQuery);
+  assert.equal(fullResults.length, total, variant);
+  fitResults.push({ variant, total, referencePhotoCards: fullResults.filter(part =>
+    part.photoSet?.startsWith("ref-") || ["timing-chain", "wheel-hub"].includes(part.photoSet)
+  ).length });
   for (const article of matches) {
     const parts = exactParts(await catalog({ ...fitQuery, q: article }), article);
     assert.ok(parts.some(part => part.origin === "ORIGINAL" && part.fits.some(fit =>
@@ -159,5 +175,5 @@ for (const { vin, model, year, variant, matches, excludes } of fixtures) {
 console.log(JSON.stringify({
   status: "passed", total: first.total, pageSize: first.parts.length, importedArticles,
   vinVariants: fixtures.map(({ variant }) => variant), exactFitMatches, exactFitExclusions,
-  newVinArticles: [...newVinArticles], illustratedArticles: illustratedParts.map(({ article }) => article)
+  newVinArticles: [...newVinArticles], illustratedArticles: illustratedParts.map(({ article }) => article), fitResults
 }, null, 2));

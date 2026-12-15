@@ -74,6 +74,91 @@
 - `24321-2B000` — фотография типа цепи ГРМ на примере Toyota Camry. Logansenf, [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Timing_Chain.jpg), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Размер уменьшен, лицензия сохранена.
 - `97133-F2000` и `97133-D3000` используют штатную иллюстрацию типа салонного фильтра. У KiaPartsNow есть [карточка 97133-F2000 со снимками артикула](https://www.kiapartsnow.com/genuine/kia-filter-assy-air~97133f2000.html). Права на копирование этих снимков не подтверждены.
 
+## Дополнительная сверка открытой выгрузки
+
+В миграции `20261219120000_mobis_catalog_evidence` используются точные OEM-номера из схем и каталогов. Ограничения по стороне, типу тормозов, оборудованию и дате выпуска сохраняются в карточках. Для деталей с ограничением по оснащению VIN-подбор показывает каталожного кандидата с пометкой о необходимости проверки.
+
+| Модификация | Артикулы из выгрузки | Источник |
+| --- | --- | --- |
+| Rio SC MY2023, 1,6 MPI Gamma II | `58732-H8000`, `58737-H8000`, `58738-H8000`, `58738-H8300` | [Тормозные трубки и шланги](https://www.kiapartsnow.com/parts-list/2023-kia-rio/chassis/brake_fluid_line.html) |
+| Rio SC MY2023, 1,6 MPI Gamma II | `58164-2E000`, `58112-28300`, `58161-2F300`, `58162-2F300`, `58113-24000` | [Передние тормозные механизмы](https://www.kiapartsnow.com/parts-list/2023-kia-rio/chassis/brake_front_wheel.html) |
+| Rio SC MY2023, 1,6 MPI Gamma II | `56820-H8000`, `56555-1Y600` | [Рулевой механизм](https://www.kiapartsnow.com/parts-list/2023-kia-rio/chassis/power_steering_gear_box.html) |
+| Rio SC MY2023, 1,6 MPI Gamma II | `52755-2G000` | [Задняя ось](https://www.kiapartsnow.com/parts-list/2023-kia-rio/chassis/rear_axle.html) |
+| Rio SC MY2023, 1,6 MPI Gamma II | `55311-H5000` | [Задняя подвеска](https://www.kiapartsnow.com/parts-list/2023-kia-rio/chassis/rear_spring_strut.html) |
+| Rio SC MY2023, 1,6 MPI Gamma II | `58213-0U000`, `58164-3M000`, `58233-28300`, `58330-F9000`, `58366-24000`, `58222-4D500`, `58345-28000`, `58322-1C300` | [Задние тормозные механизмы](https://www.kiapartsnow.com/parts-list/2023-kia-rio/chassis/rear_wheel_brake.html) |
+| Rio SC MY2023, 1,6 MPI Gamma II | `52950-3Y000` | [Колёсный крепёж](https://www.kiapartsnow.com/parts-list/2023-kia-rio/chassis/wheel_cap.html) |
+| Rio SC MY2023, 1,6 MPI Gamma II | `97690-34310` | [Магистрали кондиционера](https://www.kiapartsnow.com/parts-list/2023-kia-rio/electrical/air_condition_system_cooler_line.html) |
+| Rio SC MY2023, 1,6 MPI Gamma II | `18790-01110`, `18790-01125`, `95220-2S000`, `95224-2D000`, `95225-2D000`, `39160-3C200` | [Предохранители и реле](https://www.kiapartsnow.com/parts-list/2023-kia-rio/electrical/front_wiring.html) |
+| Rio SC MY2023, 1,6 MPI Gamma II | `92173-0U000` | [Передние фары](https://www.kiapartsnow.com/parts-list/2023-kia-rio/electrical/head_lamp.html) |
+| Rio SC MY2023, 1,6 MPI Gamma II | `96985-3X000` | [Управление отопителем](https://www.kiapartsnow.com/parts-list/2023-kia-rio/electrical/heater_system_heater_control.html) |
+| Rio SC MY2023, 1,6 MPI Gamma II | `92485-2H000`, `86910-22000` | [Задние фонари](https://www.kiapartsnow.com/parts-list/2023-kia-rio/electrical/rear_combination_lamp.html) |
+| Rio SC MY2023, 1,6 MPI Gamma II | `28174-02400` | [Воздушный фильтр](https://www.kiapartsnow.com/parts-list/2023-kia-rio/engine/air_cleaner.html) |
+| Rio SC MY2023, 1,6 MPI Gamma II | `21443-2B020` | [Крышки и масляный поддон](https://www.kiapartsnow.com/parts-list/2023-kia-rio/engine/belt_cover_oil_pan.html) |
+| Rio SC MY2023, 1,6 MPI Gamma II | `22223-02500`, `22224-2B001`, `22224-2B011` | [Распредвал и клапаны](https://www.kiapartsnow.com/parts-list/2023-kia-rio/engine/camshaft_valve.html) |
+| Rio SC MY2023, 1,6 MPI Gamma II | `25330-B1000`, `25335-1P000`, `25318-3K100` | [Система охлаждения](https://www.kiapartsnow.com/parts-list/2023-kia-rio/engine/engine_cooling_system.html) |
+| Rio SC MY2023, 1,6 MPI Gamma II | `35301-2P000` | [Топливная система](https://www.kiapartsnow.com/parts-list/2023-kia-rio/engine/fuel_system.html) |
+| Rio SC MY2023, 1,6 MPI Gamma II | `28751-1M000`, `28760-F2000` | [Выхлопная система](https://www.kiapartsnow.com/parts-list/2023-kia-rio/engine/muffler_exhaust_pipe.html) |
+| Sportage SL MY2013 D4HA 4WD с АКПП | `58162-1H000`, `58113-0Z000`, `58161-1H000`, `58164-1H000` | [Каталожная сверка](https://partsouq.com/en/catalog/genuine/unit?c=KIA202404&cid=700707300&q=KNAPC813SD7490693&ssd=%24%2AKwG5lLWs_-__2urm_tngnJvW9MPt_dy_7KakgPCo7q6xqM7H8PDi-Ki3rsWo8PGHsqn_3L_v__LN9PCv4rGouLS-sry-4P699dzo5N247vuqnLup6a-2qcHM2oGMk8e7va6nqOit6P6Lwsu_vLm-vbvw8OLmqLeu2MbauuCZg77Nr6Cp-a-18Jrip6j7rrGoxsGTjIOzu77fz725tuLq-bio8PLUyr_8vIuS48_lucLprPGNg4C9sr-99dX9_Kacls7CxM_Hz8TLl5KU2N7fxcXN89Cir7bLwcPN28m1vuGPhLy-tLy9s77xu7Gn3vjh2rnK7u6m8_GkwaLHyt_e34GQ8buluLS-sry-4AAAAAABOJzp%24&uid=1821597189&vid=540382865) |
+| Sportage SL MY2013 D4HA 4WD с АКПП | `55513-3N100`, `55530-2S200`, `55100-2S100` | [Каталожная сверка](https://partsouq.com/en/catalog/genuine/parts?c=KIA202404&gid=479&q=KNAPC813SD7490693&ssd=%24%2AKwGlmKW0waTy5O_W6rGt4ua13dDFxMbC3__w_ru09LKttNraj_LspaKhpLW6s_7s-v7E2salpdPSponi8LXls6q10LO_7Lb-rbTa3tbG0qv_84_ToaWpp6CooOy9osjWqPmioN7fpoGxwdew7sjJ0aX28u3pyeHj49bH1oaJn9vT2NTS2MXAmpKV2dHvz-fl59OFjp3H1amhpMXVpPr57KGvogAAAAByNvBr%24&vid=80351131) |
+| Sportage SL MY2013 D4HA 4WD с АКПП | `35120-2A450` | [Каталожная сверка](https://partsouq.com/en/catalog/genuine/parts?c=KIA202404&gid=313&q=KNAPC813SD7490693&ssd=%24%2AKwGlmKW0waTy5O_W6rGt4ua13dDFxMbC3__w_ru09LKttNraj_LspaKhpLW6s_7s-v7E2salpdPSponi8LXls6q10LO_7Lb-rbTa3tbG0qv_84_ToaWpp6CooOy9osjWqPmioN7fpoGxwdew7sjJ0aX28u3pyeHj49bH1oaJn9vT2NTS2MXAmpKV2dHvz-fl59OFjp3H1amhpMXVpPr57KGvogAAAAByNvBr%24&vid=80351131) |
+| Sportage SL MY2013 D4HA 4WD, АКПП и МКПП | `36710-2F001` | [Каталожная сверка](https://www.denso-technic.com/images/document/ignition/en/spark-plugs-and-glow-plug-catalogue-2020.pdf#page=198) |
+| Sportage SL MY2013 D4HA 4WD, АКПП и МКПП | `22441-2F001` | [Каталожная сверка](https://www.fox.rzeszow.pl/uszczelka-pokrywy-zaworow-gasket-rocker-cover%2C4%2C260781%2C262062) |
+| Sportage SL MY2013 D4HA 4WD, АКПП и МКПП | `25287-2F000`, `25288-2F000` | [Каталожная сверка](https://www.ar2shop.cl/repuestos/kia/sportage-sl/polea-tensor-correa) |
+| Rio III QB, G4FA/G4FC, 2013–2017 | `24410-25001`, `24420-2B000`, `24431-2B000` | [Каталожная сверка](https://www.engineteam.com/en/article-detail/view/125814) |
+| Rio IV FB, G4LC/G4FG, 2017–2022 | `58732-H8000` | [Каталожная сверка](https://www.autoopt.ru/upload/projects/catalogues/megapower/Catalogue_MEGAPOWER_2024_legkovie.pdf#page=39) |
+| Rio III QB, G4FA/G4FC, 2013–2017 | `21510-2B020` | [Каталожная сверка](https://kia.union-motors.ru/rio/rio-3/parts/215102b020) |
+| Rio III QB, G4FA/G4FC, 2013–2017 | `25212-2B000` | [Каталожная сверка](https://kia.union-motors.ru/rio/rio-3/parts/252122b000) |
+| Rio III QB, G4FA/G4FC, 2013–2017 | `25286-2B010` | [Каталожная сверка](https://kia.union-motors.ru/rio/rio-3/parts/252862b010) |
+| Rio III QB, G4FA/G4FC, 2013–2017 | `51720-1W000` | [Каталожная сверка](https://kia.union-motors.ru/rio/rio-3/parts/517201w000) |
+| Rio III QB, G4FA/G4FC, 2013–2017 | `54584-3X000` | [Каталожная сверка](https://kia.union-motors.ru/rio/rio-3/parts/545843x000) |
+| Rio III QB, G4FA/G4FC, 2013–2017 | `54813-3X000` | [Каталожная сверка](https://kia.union-motors.ru/rio/rio-3/parts/548133x000) |
+| Rio III QB, G4FA/G4FC, 2013–2017 | `55160-1R000` | [Каталожная сверка](https://kia.union-motors.ru/rio/rio-3/parts/551601r000) |
+| Rio III QB, G4FA/G4FC, 2013–2017 | `56820-4L000` | [Каталожная сверка](https://kia.union-motors.ru/rio/rio-3/parts/568204l000) |
+| Rio III QB, G4FA/G4FC, 2013–2017 | `56820-4L090` | [Каталожная сверка](https://kia.union-motors.ru/rio/rio-3/parts/568204l090) |
+| Rio III QB, G4FA/G4FC, 2013–2017 | `57724-4L000` | [Каталожная сверка](https://kia.union-motors.ru/rio/rio-3/parts/577244l000) |
+| Rio III QB, G4FA/G4FC, 2013–2017 | `97606-1R000` | [Каталожная сверка](https://kia.union-motors.ru/rio/rio-3/parts/976061r000) |
+| Rio III QB, G4FA/G4FC, 2013–2017 | `98360-1R000` | [Каталожная сверка](https://kia.union-motors.ru/rio/rio-3/parts/983601r000) |
+| Rio III QB, G4FC, 2013–2017 | `25100-2B700` | [Каталожная сверка](https://kia.union-motors.ru/rio/rio-3/parts/251002b700_g4fc) |
+| Rio III QB, G4FA, 2013–2017 | `49542-1R001` | [Каталожная сверка](https://kia.union-motors.ru/rio/rio-3/parts/495421r001_g4fa) |
+| Rio IV FB, G4LC/G4FG, 2017–2022 | `54530-0U000` | [Каталожная сверка](https://kia.union-motors.ru/rio/rio4/parts/545300u000) |
+| Rio IV FB, G4LC/G4FG, 2017–2022 | `54584-3X000` | [Каталожная сверка](https://kia.union-motors.ru/rio/rio4/parts/545843x000) |
+| Rio IV FB, G4LC/G4FG, 2017–2022 | `56820-H8000` | [Каталожная сверка](https://kia.union-motors.ru/rio/rio4/parts/56820h8000) |
+| Rio IV FB, G4LC/G4FG, 2017–2022 | `58302-3QA10` | [Каталожная сверка](https://kia.union-motors.ru/rio/rio4/parts/583023qa10) |
+| Rio IV FB, G4LC/G4FG, 2017–2022 | `98350-H5000` | [Каталожная сверка](https://kia.union-motors.ru/rio/rio4/parts/98350h5000) |
+| Rio IV FB, G4LC/G4FG, 2017–2022 | `98360-H5000` | [Каталожная сверка](https://kia.union-motors.ru/rio/rio4/parts/98360h5000) |
+
+### Фотографии похожих деталей
+
+Снимки показывают тип детали. Для фото конкретного артикула используется отдельная галерея с подтверждёнными правами. Фотографии ниже уменьшены для карточек. Ссылки на автора и лицензию отображаются на витрине.
+
+| Тип детали | Фотография | Автор | Лицензия |
+| --- | --- | --- | --- |
+| Воздушный фильтр двигателя | [Air filter for Toyota 1KR-FE.jpg](https://commons.wikimedia.org/wiki/File:Air_filter_for_Toyota_1KR-FE.jpg) | Ilya Plekhanov | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
+| Привод колеса | [CV joint half axle.jpg](https://commons.wikimedia.org/wiki/File:CV_joint_half_axle.jpg) | BiH | [Public domain](https://creativecommons.org/publicdomain/mark/1.0/) |
+| Натяжитель приводного ремня | [Belt tensioner (15973554259).jpg](https://commons.wikimedia.org/wiki/File:Belt_tensioner_%2815973554259%29.jpg) | dave_7 from Lethbridge, Canada | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
+| Ножевой предохранитель | [Car fuses.jpg](https://commons.wikimedia.org/wiki/File:Car_fuses.jpg) | M.Minderhoud | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
+| Тормозной суппорт | [Brake calipers.jpg](https://commons.wikimedia.org/wiki/File:Brake_calipers.jpg) | Alison Cassidy | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
+| Тормозной диск | [Disc brake worn-out rotor.jpg](https://commons.wikimedia.org/wiki/File:Disc_brake_worn-out_rotor.jpg) | Maly LOLek | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
+| Тормозные колодки для дисков | [Brakepad.jpg](https://commons.wikimedia.org/wiki/File:Brakepad.jpg) | Tokino | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
+| Шланг системы охлаждения | [Radiator Hose on Rusted Bed Springs (46017879962).jpg](https://commons.wikimedia.org/wiki/File:Radiator_Hose_on_Rusted_Bed_Springs_%2846017879962%29.jpg) | Chris Hunkeler from Carlsbad, California, USA | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) |
+| Пыльник ШРУСа | [2008-04-23 Cracked CV boot.jpg](https://commons.wikimedia.org/wiki/File:2008-04-23_Cracked_CV_boot.jpg) | Ildar Sagdejev (Specious) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| ШРУС | [Gelenk-liegend.jpg](https://commons.wikimedia.org/wiki/File:Gelenk-liegend.jpg) | Nutzdatenbegleiter (talk) | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
+| Поликлиновый приводной ремень | [02014 pasek wieloklinowy micro-v PK.JPG](https://commons.wikimedia.org/wiki/File:02014_pasek_wieloklinowy_micro-v_PK.JPG) | Silar | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| Прокладки двигателя и выпуска | [Engine Gasket board Toton 071022.jpg](https://commons.wikimedia.org/wiki/File:Engine_Gasket_board_Toton_071022.jpg) | kitmasterbloke | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
+| Топливный фильтр | [Dieselfilter PKW VAG.jpg](https://commons.wikimedia.org/wiki/File:Dieselfilter_PKW_VAG.jpg) | Johann H. Addicks | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
+| Свеча накаливания | [Glow plug.JPG](https://commons.wikimedia.org/wiki/File:Glow_plug.JPG) | Donar Reiskoffer | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
+| Масляный фильтр в корпусе | [Filtro olio avvitabile.JPG](https://commons.wikimedia.org/wiki/File:Filtro_olio_avvitabile.JPG) | Elwood | [Public domain](https://creativecommons.org/publicdomain/mark/1.0/) |
+| Радиальный сальник | [Gufero s prachovkou (001).jpg](https://commons.wikimedia.org/wiki/File:Gufero_s_prachovkou_%28001%29.jpg) | Juandev | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
+| Кислородный датчик | [New vs old oxygen sensors (4144783963).jpg](https://commons.wikimedia.org/wiki/File:New_vs_old_oxygen_sensors_%284144783963%29.jpg) | dave_7 from Lethbridge, Canada | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
+| Поршень двигателя | [3.5EcoboostPiston.jpg](https://commons.wikimedia.org/wiki/File:3.5EcoboostPiston.jpg) | Dana60Cummins | [Public domain](https://creativecommons.org/publicdomain/mark/1.0/) |
+| Поршневые кольца | [47mm piston rings.jpg](https://commons.wikimedia.org/wiki/File:47mm_piston_rings.jpg) | The original uploader was Kallemax at English Wikipedia. | [Public domain](https://creativecommons.org/publicdomain/mark/1.0/) |
+| Уплотнительное кольцо | [O-rings.jpg](https://commons.wikimedia.org/wiki/File:O-rings.jpg) | Sonett72 at English Wikipedia | [Public domain](https://creativecommons.org/publicdomain/mark/1.0/) |
+| Амортизатор подвески | [NISSAN FUGA Y50 front shock absorber.jpg](https://commons.wikimedia.org/wiki/File:NISSAN_FUGA_Y50_front_shock_absorber.jpg) | TTTNIS | [Public domain](https://creativecommons.org/publicdomain/mark/1.0/) |
+| Свеча зажигания | [Spark plug 2.jpg](https://commons.wikimedia.org/wiki/File:Spark_plug_2.jpg) | ProjectManhattan | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
+| Стальной болт с шестигранной головкой | [1990s BUFO M12 110 hex head bolt by Bulten AB Hallstahammar Sweden view 1.jpg](https://commons.wikimedia.org/wiki/File:1990s_BUFO_M12_110_hex_head_bolt_by_Bulten_AB_Hallstahammar_Sweden_view_1.jpg) | R. Henrik Nilsson | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Колёсная гайка | [AJ2 Wheel Nut on Car.jpg](https://commons.wikimedia.org/wiki/File:AJ2_Wheel_Nut_on_Car.jpg) | 12600126xy | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| Щётка стеклоочистителя | [Used Michelin 8019 windshield wiper blade tip.jpg](https://commons.wikimedia.org/wiki/File:Used_Michelin_8019_windshield_wiper_blade_tip.jpg) | Jacek Rużyczka | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+
 ## Загрузка каталога поставщика
 
 Для массового пополнения используйте выгрузку Hyundai или Kia, для которой поставщик разрешил публикацию. Проверенные открытые источники подходят для ручной сверки отдельных номеров. Выгрузка FAPI предназначена для оценки, а Auto Sota и SoloCatalog ограничивают автоматизированное извлечение данных. [Лицензия FAPI](https://github.com/fapi-dev/auto-part-numbers/blob/main/DATA-LICENSE.md) · [Условия Auto Sota](https://autosota.com/terms) · [Условия SoloCatalog](https://solocatalog.com/terms)

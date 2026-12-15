@@ -1,3 +1,5 @@
+import { referencePartPhotoLabels } from "./parts-photo-references";
+
 export const shopCategories = {
   filters: "Фильтры", ignition: "Зажигание", brakes: "Тормозная система",
   suspension: "Подвеска", electrical: "Электрика", other: "Прочее"
@@ -6,7 +8,8 @@ export const shopPhotoSets = {
   "oil-filter": "Масляный фильтр", "air-filter": "Воздушный фильтр", "cabin-filter": "Фильтр салона",
   "spark-plug": "Свеча зажигания", "brake-pads": "Тормозные колодки", "brake-disc": "Тормозной диск",
   suspension: "Стойка стабилизатора", sensor: "Датчик скорости колеса", wiper: "Щётка стеклоочистителя",
-  "timing-chain": "Цепь ГРМ", "wheel-hub": "Ступица колеса"
+  "timing-chain": "Цепь ГРМ", "wheel-hub": "Ступица колеса",
+  ...referencePartPhotoLabels
 } as const;
 export const shopMakes = ["Hyundai", "Kia"] as const;
 export type ShopMake = typeof shopMakes[number];

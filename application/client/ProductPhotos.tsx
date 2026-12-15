@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { shopPhotoSets, type ShopPart } from "../shared/parts-shop";
+import { referencePartPhotos, type PartPhotoReference } from "../shared/parts-photo-references";
 import { publicAsset } from "./pages-mode";
 
 const originalSets: Record<string, string> = {
   "AC-1014": "oil-filter", "AC-1020": "air-filter", "AC-1025": "cabin-filter",
   "AC-2016": "spark-plug", "AC-3020": "brake-pads", "AC-3075": "brake-disc"
 };
-const photoCredits = {
+const legacyCredits = {
   "timing-chain": {
     author: "Logansenf", example: "Toyota Camry",
     source: "https://commons.wikimedia.org/wiki/File:Timing_Chain.jpg",
@@ -18,16 +19,21 @@ const photoCredits = {
     license: "CC BY 3.0", licenseUrl: "https://creativecommons.org/licenses/by/3.0/"
   }
 } as const;
-type PhotoCredit = (typeof photoCredits)[keyof typeof photoCredits];
+type PhotoCredit = (typeof legacyCredits)[keyof typeof legacyCredits] | PartPhotoReference;
 
 function sources(part: ShopPart) {
   if (part.photos?.length) return { urls: part.photos.map(photo => photo.url), name: part.name };
   const choice = part.photoSet || originalSets[part.article];
   if (!choice || !Object.hasOwn(shopPhotoSets, choice)) return { urls: [], name: part.name };
   const type = choice as keyof typeof shopPhotoSets;
-  const credit = Object.hasOwn(photoCredits, type) ? photoCredits[type as keyof typeof photoCredits] : undefined;
-  const urls = credit ? [publicAsset(`/images/shop/${type}.jpg`)]
-    : [1, 2, 3].map(position => publicAsset(`/images/shop/${type}-${position}.webp`));
+  const reference = Object.hasOwn(referencePartPhotos, type) ? referencePartPhotos[type] : undefined;
+  if (reference) return {
+    urls: [publicAsset(`/images/shop/reference/${reference.file}`)],
+    name: reference.label, illustration: true, credit: reference
+  };
+  const credit = Object.hasOwn(legacyCredits, type) ? legacyCredits[type as keyof typeof legacyCredits] : undefined;
+  const urls = credit ? [publicAsset(`/images/shop/${type}.jpg`)] :
+    [1, 2, 3].map(position => publicAsset(`/images/shop/${type}-${position}.webp`));
   return { urls, name: shopPhotoSets[type], illustration: true, credit };
 }
 
@@ -67,9 +73,13 @@ function PhotoGallery({ name, urls, illustration, credit, hovered, zones }: {
     }
   }, [urls, zones]);
 
-  if (!currentSource) return <div className="shop-product-no-photo">Фото товара пока недоступно</div>;
+  if (!currentSource) return <div className="shop-product-no-photo">
+    <span className="shop-product-no-photo-gear" aria-hidden="true">⚙︎</span>
+    <span>Фото товара пока недоступно</span>
+  </div>;
   return <figure className="shop-product-photos" data-frame={current + 1} data-zones={zones || undefined}
-    aria-label={(illustration ? "Иллюстрация типа детали: " : "Фото: ") + name}
+    data-reference={credit ? true : undefined}
+    aria-label={(credit ? "Фото похожей детали: " : illustration ? "Иллюстрация типа детали: " : "Фото: ") + name}
     onPointerEnter={event => { if (!zones && event.pointerType !== "touch") setPointer(true); }}
     onPointerMove={zones && frameCount > 1 ? event => {
       if (event.pointerType === "touch" || (event.target instanceof Element && event.target.closest(".shop-photo-steps"))) return;
@@ -82,7 +92,8 @@ function PhotoGallery({ name, urls, illustration, credit, hovered, zones }: {
       width={640} height={426} loading={zones || playing || current > 0 ? "eager" : "lazy"} decoding="async"
       onError={() => setFailed(previous => [...previous, currentSource])} alt={frameCount > 1 ? name + ", ракурс " + (current + 1) : name} />
     {illustration && <figcaption>
-      {credit ? <>Пример: {credit.example} · <a href={credit.source} target="_blank" rel="noreferrer">{credit.author}</a>
+      {credit ? <>Фото похожей детали{ "example" in credit && ` · ${credit.example}`}
+        {" · "}<a href={credit.source} target="_blank" rel="noreferrer">{credit.author}</a>
         {" · "}<a href={credit.licenseUrl} target="_blank" rel="noreferrer">{credit.license}</a> · уменьшено</>
         : "Иллюстрация типа детали"}
     </figcaption>}
