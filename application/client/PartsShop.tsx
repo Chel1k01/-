@@ -17,6 +17,14 @@ const cartStorage = "autocontour.shop-cart.v1";
 const attemptStorage = "autocontour.shop-checkout-attempt.v1";
 const dateFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Moscow" });
 const methods = { PICKUP: "Самовывоз", DELIVERY: "Доставка" } as const;
+const promotionGroups = [
+  ["", "Все акции"],
+  ["filters", "Фильтры для ТО"],
+  ["brakes", "Тормоза"],
+  ["suspension", "Подвеска"],
+  ["electrical", "Электрика"],
+  ["ignition", "Зажигание"],
+] as const;
 type CartItem = { offerId: number; quantity: number };
 type CheckoutAttempt = { key: string; owner: number | null; cart: string };
 type ChosenCar = ShopVehicle & { id?: number; vinSource?: ShopVinLookup["source"] };
@@ -142,7 +150,7 @@ function ProductCard({ part, offer, url, vehicle }: {
       <p>{part.brand.name}{part.demo ? " · Демо-артикул" : ""}</p>
       {vehicle && <span className="shop-fit" data-fit={fit}>{fit === "MATCH" && vehicle.vinSource ? "Совпадают модель и год" : shopFitLabels[fit]}</span>}
       <div className="shop-part-price">
-        {offer ? <><PartPrice offer={offer} prefix="от" /><span>Поставка {eta(offer.deliveryDays).toLowerCase()}</span></> : <strong>Нет в наличии</strong>}
+        {offer ? <><PartPrice offer={offer} prefix="от" /><span>В наличии · поставка {eta(offer.deliveryDays).toLowerCase()}</span></> : <strong>Нет в наличии</strong>}
       </div>
       <Link className="shop-secondary" to={url}>Сравнить предложения</Link>
     </div>
@@ -530,6 +538,14 @@ export function PartsShop({ viewer }: { viewer: Viewer | null }) {
   const currentPage = listing.data?.parts ?? [];
   const listParams = new URLSearchParams(params);
   listParams.delete("part");
+  function promotionLink(group: string) {
+    const next = new URLSearchParams(listParams);
+    if (group) next.set("category", group);
+    else next.delete("category");
+    next.set("promo", "yes");
+    next.delete("page");
+    return shopLink(Object.fromEntries(next));
+  }
   function pageLink(index: number) {
     return shopLink({ ...Object.fromEntries(listParams), page: index }) + "#shop-results";
   }
@@ -554,6 +570,13 @@ export function PartsShop({ viewer }: { viewer: Viewer | null }) {
         filters={Object.fromEntries(listParams)} onAdd={addToCart} />}
     </>}
     {catalog && listShown && <>
+      {!pagesDemo && <nav className="shop-promotions" aria-labelledby="shop-promotions-title">
+        <h2 id="shop-promotions-title">Акции на запчасти</h2>
+        <ul>{promotionGroups.map(([group, label]) => <li key={group}>
+          <Link className="shop-secondary" to={promotionLink(group)} preventScrollReset
+            aria-current={promotionOnly && category === group ? "true" : undefined}>{label}</Link>
+        </li>)}</ul>
+      </nav>}
       <details className="shop-vehicle-box" id="podbor" open={hash === "#podbor" || vinOnly || undefined}>
         <summary>{vehicle ? "Подбор для " + vehicle.make + " " + vehicle.model : pagesDemo ? "Подобрать по автомобилю" : "Подобрать по автомобилю или VIN"}</summary>
         <CarPicker catalog={catalog} cars={cars} vehicle={vehicle} vinSearch onChoose={car => {
